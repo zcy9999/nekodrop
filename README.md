@@ -1,25 +1,26 @@
 # NekoDrop Release Download Archive
 
-Updated: `2026-12-31T18:35:45Z`
+Updated: `2026-12-31T19:42:45Z`
 
-- **Recorded Total**: **96,179** downloads (52 releases)
-- **Active GitHub Releases**: 77,398
+- **Recorded Total**: **96,320** downloads (53 releases)
+- **Active GitHub Releases**: 77,539
 - **Archived (Pruned Pre-releases)**: 18,781
 
 | Tag | Channel | Status | Published | Downloads |
 |---|---|---|---|---:|
-| `v3.9.0` | Preview | Active | 2026-12-31 | 0 |
-| `v3.8.9` | Preview | Active | 2026-12-31 | 107 |
-| `v3.8.8` | Preview | Active | 2026-12-31 | 1,517 |
-| `v3.8.7` | Preview | Active | 2026-12-30 | 1,462 |
-| `v3.8.6` | Stable | Active | 2026-12-30 | 5,779 |
-| `v3.8.5` | Preview | Active | 2026-12-29 | 2,983 |
+| `v3.9.1` | Preview | Active | 2026-12-31 | 0 |
+| `v3.9.0` | Preview | Archived | 2026-12-31 | 0 |
+| `v3.8.9` | Preview | Active | 2026-12-31 | 157 |
+| `v3.8.8` | Preview | Active | 2026-12-31 | 1,523 |
+| `v3.8.7` | Preview | Active | 2026-12-30 | 1,465 |
+| `v3.8.6` | Stable | Active | 2026-12-30 | 5,855 |
+| `v3.8.5` | Preview | Active | 2026-12-29 | 2,984 |
 | `v3.8.4` | Preview | Archived | 2026-12-28 | 1,634 |
 | `v3.8.3` | Preview | Archived | 2026-12-28 | 881 |
 | `v3.8.2` | Preview | Archived | 2026-12-28 | 1,486 |
 | `v3.8.1` | Preview | Archived | 2026-12-28 | 204 |
 | `v3.8.0` | Preview | Archived | 2026-12-27 | 423 |
-| `v3.7.4` | Stable | Active | 2026-12-27 | 8,779 |
+| `v3.7.4` | Stable | Active | 2026-12-27 | 8,782 |
 | `v3.7.3` | Preview | Archived | 2026-12-27 | 279 |
 | `v3.7.2` | Preview | Archived | 2026-12-26 | 1,637 |
 | `v3.7.1` | Preview | Archived | 2026-12-26 | 1,712 |
@@ -45,14 +46,14 @@ Updated: `2026-12-31T18:35:45Z`
 | `v3.5.3` | Preview | Archived | 2026-12-19 | 305 |
 | `v3.5.2` | Preview | Archived | 2026-12-19 | 127 |
 | `v3.5.1` | Preview | Archived | 2026-12-18 | 218 |
-| `v3.5.0` | Stable | Active | 2026-12-18 | 1,396 |
+| `v3.5.0` | Stable | Active | 2026-12-18 | 1,397 |
 | `v3.4.4` | Stable | Active | 2026-12-18 | 350 |
 | `v3.4.3` | Stable | Active | 2026-12-18 | 369 |
 | `v3.4.2` | Stable | Active | 2026-12-18 | 165 |
 | `v3.4.1` | Preview | Archived | 2026-12-17 | 539 |
 | `v3.4.0` | Stable | Active | 2026-12-17 | 1,126 |
 | `v3.3.4` | Stable | Active | 2026-12-17 | 974 |
-| `v3.2.0` | Stable | Active | 2026-12-14 | 5,544 |
+| `v3.2.0` | Stable | Active | 2026-12-14 | 5,545 |
 | `v3.1.11` | Stable | Active | 2026-12-13 | 704 |
 | `v3.1.4` | Stable | Active | 2026-12-13 | 899 |
 | `v3.1.3` | Stable | Active | 2026-12-13 | 513 |
