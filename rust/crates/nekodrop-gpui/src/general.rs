@@ -19,6 +19,7 @@ pub struct General {
     pub ui_font: Option<String>,
     pub font_search: Option<Entity<input::Edit>>,
     pub font_scroll: UniformListScrollHandle,
+    pub scanning_fonts: bool,
 }
 
 fn combo(key: &str, m: Modifiers) -> Option<String> {
@@ -242,8 +243,6 @@ impl Ui {
                 .child(txt(12., 16., 226., fonts::label(saved), 12., INK))
                 .child(icon(248., 16., "\u{e70d}", 9., SUB)),
             94518, cx, |s, _, cx| {
-                fonts::refresh();
-                if fonts::activate(&s.state.ui_font) { cx.refresh_windows(); }
                 let search = input::Edit::named(cx, String::new(), false, L::t("set.uiFont"));
                 search.update(cx, |e, _| {
                     e.hint = Some(pages::field_hint("set.uiFont"));
@@ -255,12 +254,29 @@ impl Ui {
                 }).detach();
                 let prefs = &mut s.prefs.general;
                 prefs.font_scroll = UniformListScrollHandle::default();
-                let current = prefs.ui_font.as_ref().unwrap_or(&s.state.ui_font);
-                if let Some(i) = fonts::choices("").iter().position(|(name,_)| name == current) {
-                    prefs.font_scroll.scroll_to_item(i, ScrollStrategy::Center);
-                }
-                prefs.font_search = Some(search);
+                prefs.font_search = Some(search.clone());
+                prefs.scanning_fonts = true;
                 s.language_open = Some(2);
+                let scan = cx.background_executor().spawn(async { fonts::scan() });
+                cx.spawn(async move |weak, cx| {
+                    let catalog = scan.await;
+                    let _ = weak.update(cx, |s, cx| {
+                        let prefs = &mut s.prefs.general;
+                        if s.language_open != Some(2) || prefs.font_search.as_ref() != Some(&search) {
+                            return;
+                        }
+                        fonts::refresh(catalog);
+                        prefs.scanning_fonts = false;
+                        if fonts::activate(&s.state.ui_font) { cx.refresh_windows(); }
+                        let current = prefs.ui_font.as_ref().unwrap_or(&s.state.ui_font);
+                        if search.read(cx).text.is_empty()
+                            && let Some(i) = fonts::choices("").iter().position(|(name,_)| name == current)
+                        {
+                            prefs.font_scroll.scroll_to_item(i, ScrollStrategy::Center);
+                        }
+                        cx.notify();
+                    });
+                }).detach();
             },
         ));
         if !self.state.themes.is_empty() {

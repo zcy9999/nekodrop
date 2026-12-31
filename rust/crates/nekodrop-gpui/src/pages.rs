@@ -765,7 +765,7 @@ impl Ui {
         let font_menu = which == 2;
         let choices = if font_menu {
             let Some(search) = &self.prefs.general.font_search else { return d };
-            fonts::choices(&search.read(cx).text)
+            if self.prefs.general.scanning_fonts { Vec::new() } else { fonts::choices(&search.read(cx).text) }
         } else { locale_choices() };
         let width = if font_menu { 264. } else { 160. };
         let (top_inset, bottom_inset) = self.nav_vertical_insets(cx);
@@ -798,7 +798,7 @@ impl Ui {
                     .child(icon(16., 15., "\u{e721}", 12., SUB))
                     .child(at(21., 0., width - 35., 30.).child(search)));
             if choices.is_empty() {
-                menu = menu.child(center(width / 2., 56., width - 20., "—", 13., SUB));
+                menu = menu.child(center(width / 2., 56., width - 20., if self.prefs.general.scanning_fonts { "…" } else { "∅" }, 13., SUB));
             } else {
                 let list = uniform_list("settings-fonts", choices.len(), cx.processor(
                     move |_, range: std::ops::Range<usize>, _, cx| {

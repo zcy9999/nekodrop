@@ -4,7 +4,8 @@
 //! falling back from another missing family).
 use std::cell::{Cell, RefCell};
 
-struct Catalog {
+#[derive(Clone)]
+pub(super) struct Catalog {
     families: Vec<String>,
     aliases: std::collections::HashMap<String, String>,
     icons: &'static str,
@@ -76,7 +77,8 @@ impl Catalog {
         } else {
             ""
         };
-        Self { families, icons, aliases: Default::default() }
+        let aliases = families.iter().map(|n| (n.to_lowercase(), n.clone())).collect();
+        Self { families, icons, aliases }
     }
 
     fn index(&self, saved: &str) -> Option<usize> {
@@ -90,9 +92,9 @@ impl Catalog {
             !n.trim().is_empty() && !n.starts_with(['.', '@']) && !n.chars().any(char::is_control)
         }).collect();
         if names.is_empty() { return; }
-        let existing = names.iter().find_map(|n| self.index(n));
-        let family = if let Some(i) = existing {
-            self.families[i].clone()
+        let existing = names.iter().find_map(|n| self.aliases.get(&n.to_lowercase()));
+        let family = if let Some(known) = existing {
+            known.clone()
         } else {
             let Some(name) = names.iter().find(|n| available(n)) else { return };
             self.families.push(name.clone());
@@ -117,7 +119,7 @@ impl Catalog {
 }
 
 #[cfg(windows)]
-fn load(full: bool) -> Catalog {
+fn load(full: bool, saved: &str) -> Catalog {
     use windows::{
         Win32::{
             Graphics::{DirectWrite::*, Gdi::LOGFONTW},
@@ -168,6 +170,9 @@ fn load(full: bool) -> Catalog {
             })
         };
         let mut c = Catalog::build(&system, available);
+        if !saved.is_empty() {
+            c.add(vec![saved.to_owned()], available);
+        }
         if full && let Some(collection) = collection {
             let pinned = c.families.len();
             for i in 0..collection.GetFontFamilyCount() {
@@ -188,7 +193,7 @@ fn load(full: bool) -> Catalog {
 }
 
 #[cfg(not(windows))]
-fn load(_: bool) -> Catalog {
+fn load(_: bool, _: &str) -> Catalog {
     Catalog::build("", |_| false)
 }
 
@@ -197,17 +202,23 @@ fn load(_: bool) -> Catalog {
 thread_local! {
     static FULL: RefCell<Option<Catalog>> = const { RefCell::new(None) };
     static SELECTED: Cell<Option<&'static str>> = const { Cell::new(None) };
+    static EXTERNAL: RefCell<Option<(String, Catalog)>> = const { RefCell::new(None) };
     static USED: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
 }
 
-pub fn refresh() {
-    FULL.with_borrow_mut(|slot| *slot = Some(load(true)));
+pub fn scan() -> Catalog {
+    load(true, "")
+}
+pub fn refresh(catalog: Catalog) {
+    EXTERNAL.with_borrow_mut(|slot| *slot = None);
+    FULL.with_borrow_mut(|slot| *slot = Some(catalog));
 }
 
 fn resolve(saved: &str) -> Option<&'static str> {
     if saved.is_empty() { return None; }
-    FULL.with_borrow_mut(|slot| {
-        let c = slot.get_or_insert_with(|| load(true));
+    // A saved selection may change outside the picker. Validate just that
+    // family at startup and cache misses too, until the next explicit refresh.
+    let lookup = |c: &Catalog| {
         let name = &c.families[c.index(saved)?];
         // GPUI uses static family references. Intern only actual selections.
         Some(USED.with_borrow_mut(|used| {
@@ -216,6 +227,17 @@ fn resolve(saved: &str) -> Option<&'static str> {
             used.push(face);
             face
         }))
+    };
+    FULL.with_borrow(|slot| {
+        if let Some(c) = slot {
+            if let Some(name) = lookup(c) { return Some(name); }
+        }
+        EXTERNAL.with_borrow_mut(|last| {
+            if last.as_ref().is_none_or(|(key, _)| key != saved) {
+                *last = Some((saved.to_owned(), load(false, saved)));
+            }
+            lookup(&last.as_ref()?.1)
+        })
     })
 }
 
@@ -287,7 +309,7 @@ pub fn ui_face() -> &'static str {
 }
 fn catalog() -> &'static Catalog {
     static BASE: std::sync::OnceLock<Catalog> = std::sync::OnceLock::new();
-    BASE.get_or_init(|| load(false))
+    BASE.get_or_init(|| load(false, ""))
 }
 pub fn icon_face() -> &'static str {
     let icons = catalog().icons;
@@ -297,7 +319,7 @@ pub fn label(saved: &str) -> String {
     resolve(saved).map(str::to_owned).unwrap_or_else(|| format!("{} · {}", super::L::t("lang.auto"), auto_face(catalog())))
 }
 pub fn choices(query: &str) -> Vec<(String, String)> {
-    let mut out = FULL.with_borrow_mut(|slot| slot.get_or_insert_with(|| load(true)).filtered(query));
+    let mut out = FULL.with_borrow(|slot| slot.as_ref().map(|c| c.filtered(query)).unwrap_or_default());
     if query.trim().is_empty() { out.insert(0, (String::new(), label(""))); }
     out
 }
@@ -348,8 +370,12 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn installed_faces_are_explicit() {
-        let c = load(true);
+        let c = load(true, "");
         assert!(c.families.len() > 4);
+        let last = c.families.last().unwrap().clone();
+        assert_eq!(resolve(&last), Some(last.as_str()));
+        refresh(c.clone());
+        assert!(choices(&last).iter().any(|(name, _)| name == &last));
         println!("Windows resolved: {:?}; icons: {}", c.families, icon_face());
         assert!(!ui_face().starts_with('.'));
         assert!(!icon_face().starts_with('.'));
