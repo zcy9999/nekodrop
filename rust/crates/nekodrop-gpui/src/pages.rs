@@ -780,10 +780,7 @@ impl Ui {
     /// 同时保证它画在页脚和其它卡片之上。
     fn language_overlay(&self, d: Div, which: u8, anchor:f32, height:f32, cx: &mut Context<Self>) -> Div {
         let font_menu = which == 2;
-        let choices = if font_menu {
-            let Some(search) = &self.prefs.general.font_search else { return d };
-            if self.prefs.general.scanning_fonts { Vec::new() } else { fonts::choices(&search.read(cx).text) }
-        } else { locale_choices() };
+        let locales = if font_menu { Vec::new() } else { locale_choices() };
         let width = if font_menu { 304. } else { 160. };
         let (top_inset, bottom_inset) = self.nav_vertical_insets(cx);
         let scroll = f32::from(self.scroll.offset().y);
@@ -796,7 +793,7 @@ impl Ui {
             let space = (max_y - below).max(trigger_top - 4. - min_y).min(available);
             let slots = ((space - 52.) / 32.).floor().clamp(1., 9.);
             52. + 32. * slots
-        } else { (8.+choices.len() as f32*28.).min(available) };
+        } else { (8.+locales.len() as f32*28.).min(available) };
         let y=if below+h<=max_y {below}else{(trigger_top-h-4.).max(min_y)};
         let current = match which {
             0 => &self.language,
@@ -811,7 +808,10 @@ impl Ui {
             }),
         );
         if font_menu {
-            let search = self.prefs.general.font_search.as_ref().unwrap().clone();
+            let Some(search) = self.prefs.general.font_search.clone() else { return d };
+            // Keep the filtered rows stable while scrolling. The virtual list
+            // only builds the visible labels and sample faces.
+            let choices = self.prefs.general.font_rows.clone();
             let selected = choices.iter().position(|(c, _)| c == current);
             let has_query = !search.read(cx).text.is_empty();
             let x = 520. - width;
@@ -844,7 +844,7 @@ impl Ui {
                             let (code, name) = &choices[i];
                             let sel = selected == Some(i);
                             let color = if sel { TEAL } else { INK };
-                            let row = div().relative().w_full().h(px(32.)).shape(Part::Chip, 5.);
+                            let row = div().relative().w_full().h(px(32.)).shape(Part::Chip, 7.);
                             let mut row = if sel {
                                 row.bg(rgb(TINT)).child(icon(14., 16., "\u{e73e}", 11., TEAL))
                             } else { row.hover(|s| s.bg(rgb(BG))) };
@@ -870,6 +870,7 @@ impl Ui {
                 Some((scroll, extent - viewport)), cx);
             return d.child(scrim).child(menu).child(bar);
         }
+        let choices = locales;
         let selected = choices.iter().position(|(c, _)| c == current).unwrap_or(0);
         let mut menu = panel(520. - width, y, width, h, 6., CARD)
             .restyle(Part::Popup).shadow(motion::popup_shadow(1.))

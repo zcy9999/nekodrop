@@ -581,7 +581,9 @@ pub trait Shaped: Styled + Sized {
     }
     /// The same, for elements whose standard look is set elsewhere.
     fn restyle(self, part: Part) -> Self {
-        if get(part).is_some() { self.shape(part, 8.) } else { self }
+        if part == Part::Popup {
+            self.shape(part, skin::popup_radius())
+        } else if get(part).is_some() { self.shape(part, 8.) } else { self }
     }
 }
 impl<T: Styled + Sized> Shaped for T {}

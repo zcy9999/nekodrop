@@ -20,6 +20,7 @@ pub struct General {
     pub font_search: Option<Entity<input::Edit>>,
     pub font_scroll: UniformListScrollHandle,
     pub scanning_fonts: bool,
+    pub font_rows: std::rc::Rc<Vec<(String, String)>>,
 }
 
 fn combo(key: &str, m: Modifiers) -> Option<String> {
@@ -250,13 +251,17 @@ impl Ui {
                     if let Some(focus) = &e.focus { win.focus(focus, cx); }
                     e.limit = Some(128);
                 });
-                cx.observe(&search, |s, _, cx| {
-                    s.prefs.general.font_scroll.scroll_to_item(0, ScrollStrategy::Top);
+                cx.observe(&search, |s, field, cx| {
+                    let prefs = &mut s.prefs.general;
+                    if prefs.font_search.as_ref() != Some(&field) || prefs.scanning_fonts { return; }
+                    prefs.font_rows = std::rc::Rc::new(fonts::choices(&field.read(cx).text));
+                    prefs.font_scroll.0.borrow().base_handle.set_offset(point(px(0.), px(0.)));
                     cx.notify();
                 }).detach();
                 let prefs = &mut s.prefs.general;
                 prefs.font_scroll = UniformListScrollHandle::default();
                 prefs.font_search = Some(search.clone());
+                prefs.font_rows = Default::default();
                 prefs.scanning_fonts = true;
                 s.language_open = Some(2);
                 let scan = cx.background_executor().spawn(async { fonts::scan() });
@@ -271,8 +276,10 @@ impl Ui {
                         prefs.scanning_fonts = false;
                         if fonts::activate(&s.state.ui_font) { cx.refresh_windows(); }
                         let current = prefs.ui_font.as_ref().unwrap_or(&s.state.ui_font);
-                        if search.read(cx).text.is_empty()
-                            && let Some(i) = fonts::choices("").iter().position(|(name,_)| name == current)
+                        let query = &search.read(cx).text;
+                        prefs.font_rows = std::rc::Rc::new(fonts::choices(query));
+                        if query.is_empty()
+                            && let Some(i) = prefs.font_rows.iter().position(|(name,_)| name == current)
                         {
                             prefs.font_scroll.scroll_to_item(i, ScrollStrategy::Center);
                         }

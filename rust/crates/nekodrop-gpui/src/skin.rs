@@ -271,6 +271,7 @@ struct Palette {
     line: [f32; 4],
     radius: f32,
     button_radius: f32,
+    popup_radius: f32,
     accent: u32,
     iris: u32,
     on: u32,
@@ -389,6 +390,7 @@ impl Palette {
             frame: color("Frame", color("BorderStrong", ink)),
             radius: radius("cardRadius", 11.),
             button_radius: radius("buttonRadius", 7.),
+            popup_radius: radius("popupRadius", 12.),
             failed: color("Failed", if colourful { error } else { text3 }),
             declined: color(
                 "Declined",
@@ -557,9 +559,7 @@ pub fn native(s: &live::Snapshot) -> nekodrop_win_shell::contract::NativeThemeTo
     v.float_card_bg = c(col("FloatCardBg", col("Window", p.bg)));
     v.card_radius = p.radius;
     v.button_radius = p.button_radius;
-    if let Some(radius) = t["geometry"]["popupRadius"].as_f64() {
-        v.popup_radius = radius.clamp(0., 48.) as f32;
-    }
+    v.popup_radius = p.popup_radius;
     v
 }
 pub fn activate(s: &live::Snapshot) -> bool {
@@ -642,6 +642,9 @@ pub fn mac() -> bool {
 }
 pub fn layout() -> Layout {
     CURRENT.get().map(|p| p.layout).unwrap_or_default()
+}
+pub fn popup_radius() -> f32 {
+    CURRENT.get().map_or(12., |p| p.popup_radius)
 }
 pub fn button_radius() -> f32 {
     CURRENT.get().map_or(6., |p| p.button_radius)
