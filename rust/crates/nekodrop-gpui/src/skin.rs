@@ -559,7 +559,9 @@ pub fn native(s: &live::Snapshot) -> nekodrop_win_shell::contract::NativeThemeTo
     v.float_card_bg = c(col("FloatCardBg", col("Window", p.bg)));
     v.card_radius = p.radius;
     v.button_radius = p.button_radius;
-    v.popup_radius = p.popup_radius;
+    if t["geometry"]["popupRadius"].as_f64().is_some() {
+        v.popup_radius = p.popup_radius;
+    }
     v
 }
 pub fn activate(s: &live::Snapshot) -> bool {

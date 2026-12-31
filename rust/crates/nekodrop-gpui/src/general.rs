@@ -20,6 +20,7 @@ pub struct General {
     pub font_search: Option<Entity<input::Edit>>,
     pub font_scroll: UniformListScrollHandle,
     pub scanning_fonts: bool,
+    font_query: String,
     pub font_rows: std::rc::Rc<Vec<(String, String)>>,
 }
 
@@ -254,7 +255,12 @@ impl Ui {
                 cx.observe(&search, |s, field, cx| {
                     let prefs = &mut s.prefs.general;
                     if prefs.font_search.as_ref() != Some(&field) || prefs.scanning_fonts { return; }
-                    prefs.font_rows = std::rc::Rc::new(fonts::choices(&field.read(cx).text));
+                    // Focus and caret changes also notify. Keep the user's
+                    // scroll position unless the filter actually changed.
+                    let query = field.read(cx).text.trim().to_lowercase();
+                    if prefs.font_query == query { return; }
+                    prefs.font_rows = std::rc::Rc::new(fonts::choices(&query));
+                    prefs.font_query = query;
                     prefs.font_scroll.0.borrow().base_handle.set_offset(point(px(0.), px(0.)));
                     cx.notify();
                 }).detach();
@@ -276,9 +282,9 @@ impl Ui {
                         prefs.scanning_fonts = false;
                         if fonts::activate(&s.state.ui_font) { cx.refresh_windows(); }
                         let current = prefs.ui_font.as_ref().unwrap_or(&s.state.ui_font);
-                        let query = &search.read(cx).text;
-                        prefs.font_rows = std::rc::Rc::new(fonts::choices(query));
-                        if query.is_empty()
+                        prefs.font_query = search.read(cx).text.trim().to_lowercase();
+                        prefs.font_rows = std::rc::Rc::new(fonts::choices(&prefs.font_query));
+                        if prefs.font_query.is_empty()
                             && let Some(i) = prefs.font_rows.iter().position(|(name,_)| name == current)
                         {
                             prefs.font_scroll.scroll_to_item(i, ScrollStrategy::Center);
