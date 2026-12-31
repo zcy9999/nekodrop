@@ -257,7 +257,7 @@ struct Ui {
     start: Instant,
     scroll: ScrollHandle,
     glide: motion::Glide,
-    thumb_drag: Option<pages::ThumbDrag>,
+    thumb_drag: Option<(pages::ThumbDrag, ScrollHandle)>,
     peers: ScrollHandle,
     peer_glide: motion::Glide,
     #[cfg(test)]

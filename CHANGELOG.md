@@ -6,6 +6,20 @@
 
 ---
 
+## v3.9.1 (Preview / 预览版)
+
+### 中文
+
+- 界面字体支持搜索 Windows 本地字体。展开菜单即可输入中英文名称，点击清除按钮恢复完整列表。
+- 重绘字体下拉菜单，增加可拖动的滚动条。选中项显示勾选标记，右侧预览改为更简洁的 Aa。按 Esc 可收起菜单。
+
+### English
+
+- Search local Windows fonts by name as soon as the menu opens. Clear the search to see the full list again.
+- Redesigned the font picker with a draggable scrollbar, a checkmark for the selected font and compact Aa previews. Press Esc to dismiss it.
+
+---
+
 ## v3.9.0 (Preview / 预览版)
 
 ### 中文

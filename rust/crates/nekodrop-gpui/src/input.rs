@@ -5,6 +5,7 @@ use std::ops::Range;
 pub struct Edit {
     pub text: String,
     pub secret: bool,
+    pub search_header: bool,
     pub limit: Option<usize>,
     pub spoken: String,
     pub hint: Option<&'static str>,
@@ -19,6 +20,7 @@ impl Edit {
         *self = Self {
             text: value,
             secret: false,
+            search_header: false,
             limit: None,
             spoken: String::new(),
             hint: None,
@@ -372,11 +374,13 @@ impl Render for Edit {
             .flex()
             .items_center()
             .overflow_hidden()
-            .px(px(12.))
-            .border_1()
-            .border_color(rgb(if active { TEAL } else { 0xcecece }))
-            .bg(rgb(BG))
-            .shape(Part::Input, 7.)
+            .when(!self.search_header, |d| d.px(px(12.))
+                .border_1()
+                .border_color(rgb(if active { TEAL } else { 0xcecece }))
+                .bg(rgb(BG))
+                .shape(Part::Input, 7.))
+            .when(self.search_header, |d| d.pl(px(36.)).pr(px(6.))
+                .child(icon(19., 20., "\u{e721}", 13., if active { TEAL } else { SUB })))
             .track_focus(&focus)
             .cursor_text()
             .on_mouse_down(
@@ -483,6 +487,9 @@ impl Render for Edit {
             base.child(block)
         } else {
             base.when(display.is_empty() && self.hint.is_some() && !active, |d|d.child(label(self.hint.unwrap_or(""),13.,SUB)))
+            .when(self.search_header && active && display.is_empty(), |d| {
+                d.child(at(38., 0., 180., 40.).flex().items_center().child(label(self.hint.unwrap_or(""), 13., SUB)))
+            })
             .child(label(display[..left].to_owned(), 13., INK).flex_none())
             .when(left != right, |d| {
                 d.child(

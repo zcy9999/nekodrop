@@ -250,6 +250,8 @@ pub static STRINGS: &[(&str, &str, &str)] = &[
     ("nav.appearance","外观","Appearance"),
     ("nav.home", "首页", "Home"),
     ("set.uiFont","界面字体","Interface font"),
+    ("set.searchFonts","搜索字体","Search fonts"),
+    ("set.noFonts","没有匹配的字体","No matching fonts"),
     ("set.cardRadius","卡片圆角","Card corners"),
     ("set.resetRadius","重置","Reset"),
     ("set.tab.general", "常规", "General"),

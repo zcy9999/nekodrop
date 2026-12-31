@@ -77,6 +77,11 @@ impl Ui {
                 match k.key.as_str() {
                     "tab" if k.modifiers.shift => win.focus_prev(cx),
                     "tab" => win.focus_next(cx),
+                    "escape" if s.language_open.is_some() => {
+                        s.language_open = None;
+                        s.thumb_drag = None;
+                        cx.notify();
+                    }
                     "escape" if s.links_ui.open() => s.links_ui.close(),
                     "escape" if s.plugin_peer.is_some() => s.plugin_peer = None,
                     "escape" if s.quick_popup.is_some() => s.quick_popup = None,

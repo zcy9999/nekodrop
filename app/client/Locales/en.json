@@ -247,6 +247,8 @@
   "nav.appearance": "Appearance",
   "nav.home": "Home",
   "set.uiFont": "Interface font",
+  "set.searchFonts": "Search fonts",
+  "set.noFonts": "No matching fonts",
   "set.cardRadius": "Card corners",
   "set.resetRadius": "Reset",
   "set.tab.general": "General",

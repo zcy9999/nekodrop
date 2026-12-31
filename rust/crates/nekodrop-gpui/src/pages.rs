@@ -256,17 +256,34 @@ impl ThumbDrag {
 impl Ui {
     pub(super) fn scrollbar(&self, x: f32, width: f32, top: f32, height: f32, thumb: f32,
                  cx: &mut Context<Self>) -> Div {
-        let max = f32::from(self.scroll.max_offset().y);
+        self.scrollbar_for(x, width, top, height, thumb, None, cx)
+    }
+
+    fn scrollbar_for(&self, x: f32, width: f32, top: f32, height: f32, thumb: f32,
+                     font_list: Option<(ScrollHandle, f32)>, cx: &mut Context<Self>) -> Div {
+        let fonts = font_list.is_some();
+        let (handle, max) = font_list.unwrap_or_else(|| (self.scroll.clone(), f32::from(self.scroll.max_offset().y)));
         if max <= 0. || height <= thumb { return div().absolute(); }
         let travel = height - thumb;
-        let offset = (-f32::from(self.scroll.offset().y) / max).clamp(0., 1.) * travel;
+        let offset = (-f32::from(handle.offset().y) / max).clamp(0., 1.) * travel;
         let color = if self.thumb_drag.is_some() { SUB } else { 0xd1d1d1 };
+        let wheel_handle = handle.clone();
         // Widen the hit area inward without covering the adjacent buttons.
         at(x - 7., top, width + 9., height)
             .occlude()
             .cursor_pointer()
             .child(at(7., offset + 2., width - 1., thumb - 4.).shape(Part::Progress, parts::ROUND).bg(rgb(color)))
-            .on_scroll(cx.listener(Self::wheel))
+            .on_scroll(cx.listener(move |ui, e: &ScrollEvent, w, cx| {
+                if !fonts { return ui.wheel(e, w, cx); }
+                let delta = match e.delta {
+                    ScrollDelta::Pixels(p) => f32::from(p.y),
+                    ScrollDelta::Lines(p) => p.y * 32.,
+                };
+                let next = (f32::from(wheel_handle.offset().y) + delta).clamp(-max, 0.);
+                wheel_handle.set_offset(point(px(0.), px(next)));
+                cx.stop_propagation();
+                cx.notify();
+            }))
             .on_mouse_down(MouseButton::Left, cx.listener(move |ui, e: &MouseDownEvent, _, cx| {
                 let y = f32::from(e.position.y);
                 let within = y - top - offset;
@@ -275,8 +292,8 @@ impl Ui {
                 ui.glide = Default::default();
                 #[cfg(windows)]
                 touch::claim_drag();
-                ui.thumb_drag = Some(drag);
-                ui.scroll.set_offset(point(px(0.), px(-drag.offset(y, max))));
+                ui.thumb_drag = Some((drag, handle.clone()));
+                handle.set_offset(point(px(0.), px(-drag.offset(y, max))));
                 cx.stop_propagation();
                 cx.notify();
             }))
@@ -284,7 +301,7 @@ impl Ui {
 
     // Keep tracking when the cursor strays horizontally from the narrow thumb.
     pub(super) fn track_thumb(&self, root: Div, cx: &mut Context<Self>) -> Div {
-        let Some(drag) = self.thumb_drag else { return root };
+        let Some((drag, handle)) = self.thumb_drag.clone() else { return root };
         let release = |ui: &mut Ui, _: &MouseUpEvent, _: &mut Window, cx: &mut Context<Ui>| {
             ui.thumb_drag = None;
             cx.stop_propagation();
@@ -293,8 +310,8 @@ impl Ui {
         root.child(div().absolute().inset_0().occlude()
             .on_mouse_move(cx.listener(move |ui, e: &MouseMoveEvent, _, cx| {
                 if e.dragging() {
-                    let max = f32::from(ui.scroll.max_offset().y);
-                    ui.scroll.set_offset(point(px(0.), px(-drag.offset(f32::from(e.position.y), max))));
+                    let max = f32::from(handle.max_offset().y);
+                    handle.set_offset(point(px(0.), px(-drag.offset(f32::from(e.position.y), max))));
                 } else {
                     ui.thumb_drag = None;
                 }
@@ -767,15 +784,19 @@ impl Ui {
             let Some(search) = &self.prefs.general.font_search else { return d };
             if self.prefs.general.scanning_fonts { Vec::new() } else { fonts::choices(&search.read(cx).text) }
         } else { locale_choices() };
-        let width = if font_menu { 264. } else { 160. };
+        let width = if font_menu { 304. } else { 160. };
         let (top_inset, bottom_inset) = self.nav_vertical_insets(cx);
         let scroll = f32::from(self.scroll.offset().y);
         let trigger_top = anchor+scroll;
         let max_y = height - bottom_inset - 4.;
         let min_y = top_inset + 4.;
         let available = (max_y - min_y - 48.).max(80.);
-        let h = if font_menu { available.min(328.) } else { (8.+choices.len() as f32*28.).min(available) };
         let below=trigger_top+36.;
+        let h = if font_menu {
+            let space = (max_y - below).max(trigger_top - 4. - min_y).min(available);
+            let slots = ((space - 52.) / 32.).floor().clamp(1., 9.);
+            52. + 32. * slots
+        } else { (8.+choices.len() as f32*28.).min(available) };
         let y=if below+h<=max_y {below}else{(trigger_top-h-4.).max(min_y)};
         let current = match which {
             0 => &self.language,
@@ -792,13 +813,30 @@ impl Ui {
         if font_menu {
             let search = self.prefs.general.font_search.as_ref().unwrap().clone();
             let selected = choices.iter().position(|(c, _)| c == current);
-            let mut menu = panel(520. - width, y, width, h, 6., CARD)
+            let has_query = !search.read(cx).text.is_empty();
+            let x = 520. - width;
+            let mut menu = panel(x, y, width, h, 7., CARD)
                 .restyle(Part::Popup).shadow(motion::popup_shadow(1.)).occlude()
-                .child(panel(6., 6., width - 12., 30., 5., skin::DIALOG)
-                    .child(icon(16., 15., "\u{e721}", 12., SUB))
-                    .child(at(21., 0., width - 35., 30.).child(search)));
+                .child(at(0., 0., width - if has_query { 36. } else { 2. }, 40.).child(search.clone()))
+                .child(at(12., 40., width - 26., 1.).bg(rgb(EDGE)));
+            if has_query {
+                menu = menu.child(press(
+                    at(width - 34., 6., 28., 28.).shape(Part::Chip, 5.)
+                        .hover(|s| s.bg(rgb(BG))).child(icon(14., 14., "\u{e711}", 10., SUB)),
+                    94519, cx, move |_, win, cx| {
+                        search.update(cx, |edit, cx| {
+                            edit.reset(String::new());
+                            if let Some(focus) = &edit.focus { win.focus(focus, cx); }
+                            cx.notify();
+                        });
+                    }).aria_label(L::t("main.clear")));
+            }
+            let viewport = h - 52.;
+            let extent = choices.len() as f32 * 32.;
+            let scroll = self.prefs.general.font_scroll.0.borrow().base_handle.clone();
             if choices.is_empty() {
-                menu = menu.child(center(width / 2., 56., width - 20., if self.prefs.general.scanning_fonts { "…" } else { "∅" }, 13., SUB));
+                let message = if self.prefs.general.scanning_fonts { "…".to_string() } else { L::t("set.noFonts") };
+                menu = menu.child(center(width / 2., 46. + viewport / 2., width - 24., message, 13., SUB));
             } else {
                 let list = uniform_list("settings-fonts", choices.len(), cx.processor(
                     move |_, range: std::ops::Range<usize>, _, cx| {
@@ -806,14 +844,16 @@ impl Ui {
                             let (code, name) = &choices[i];
                             let sel = selected == Some(i);
                             let color = if sel { TEAL } else { INK };
-                            let mut row = div().relative().w_full().h(px(28.)).shape(Part::Chip, 5.);
-                            row = if sel { row.bg(rgb(TINT)) } else { row.hover(|s| s.bg(rgb(TINT))) };
-                            if code.is_empty() {
-                                row = row.child(txt(8., 14., width - 24., name.clone(), 12., color));
-                            } else {
-                                row = row.child(txt(8., 14., width - 92., name.clone(), 12., color))
-                                    .child(txt(width - 80., 14., 68., "Aa 字 12", 13., color)
-                                        .font_family(code.clone()));
+                            let row = div().relative().w_full().h(px(32.)).shape(Part::Chip, 5.);
+                            let mut row = if sel {
+                                row.bg(rgb(TINT)).child(icon(14., 16., "\u{e73e}", 11., TEAL))
+                            } else { row.hover(|s| s.bg(rgb(BG))) };
+                            let label_w = if code.is_empty() { width - 56. } else { width - 104. };
+                            row = row.child(txt(28., 16., label_w, name.clone(), 12., color));
+                            if !code.is_empty() {
+                                row = row.child(at(width - 72., 1., 44., 30.).flex()
+                                    .justify_center().items_center().overflow_hidden()
+                                    .child(label("Aa", 15., if sel { TEAL } else { SUB }).font_family(code.clone())));
                             }
                             let family = code.clone();
                             press(row, 1_900_000 + i, cx, move |s, _, _| {
@@ -823,9 +863,12 @@ impl Ui {
                         }).collect::<Vec<_>>()
                     }
                 )).track_scroll(&self.prefs.general.font_scroll).size_full();
-                menu = menu.child(at(4., 40., width - 8., h - 44.).child(list));
+                menu = menu.child(at(6., 46., width - 22., viewport).child(list));
             }
-            return d.child(scrim).child(menu);
+            let thumb = (viewport * viewport / extent.max(viewport)).max(26.);
+            let bar = self.scrollbar_for(x + width - 9., 5., y + 47., viewport, thumb,
+                Some((scroll, extent - viewport)), cx);
+            return d.child(scrim).child(menu).child(bar);
         }
         let selected = choices.iter().position(|(c, _)| c == current).unwrap_or(0);
         let mut menu = panel(520. - width, y, width, h, 6., CARD)

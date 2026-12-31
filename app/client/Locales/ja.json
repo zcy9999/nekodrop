@@ -247,6 +247,8 @@
   "nav.appearance": "外観",
   "nav.home": "ホーム",
   "set.uiFont": "表示フォント",
+  "set.searchFonts": "フォントを検索",
+  "set.noFonts": "一致するフォントがありません",
   "set.cardRadius": "カードの角丸",
   "set.resetRadius": "リセット",
   "set.tab.general": "一般",

@@ -203,6 +203,19 @@ jobs:
             powershell.exe -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File ./scripts/test-windows-accessibility.ps1 -Exe ./rust/target/release/nekodrop-gpui.exe -Mode $mode
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
+      - name: Render the GPUI font picker in light and dark mode
+        shell: pwsh
+        run: |
+          foreach ($mode in 'fonts','fonts-dark') {
+            powershell.exe -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File ./scripts/test-windows-accessibility.ps1 -Exe ./rust/target/release/nekodrop-gpui.exe -Mode $mode -CaptureDir build/font-picker
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: font-picker
+          path: build/font-picker
+          retention-days: 3
+          if-no-files-found: error
       - name: Client self-tests and offline snapshots
         shell: pwsh
         run: |

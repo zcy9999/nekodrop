@@ -247,6 +247,8 @@
   "nav.appearance": "รูปลักษณ์",
   "nav.home": "หน้าหลัก",
   "set.uiFont": "ฟอนต์ของหน้าจอ",
+  "set.searchFonts": "ค้นหาแบบอักษร",
+  "set.noFonts": "ไม่พบแบบอักษรที่ตรงกัน",
   "set.cardRadius": "ความมนของการ์ด",
   "set.resetRadius": "รีเซ็ต",
   "set.tab.general": "ทั่วไป",

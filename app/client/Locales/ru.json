@@ -247,6 +247,8 @@
   "nav.appearance": "Оформление",
   "nav.home": "Главная",
   "set.uiFont": "Шрифт интерфейса",
+  "set.searchFonts": "Поиск шрифтов",
+  "set.noFonts": "Шрифты не найдены",
   "set.cardRadius": "Скругление карточек",
   "set.resetRadius": "Сбросить",
   "set.tab.general": "Общие",

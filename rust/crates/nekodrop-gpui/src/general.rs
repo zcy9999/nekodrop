@@ -242,10 +242,12 @@ impl Ui {
                 if self.language_open == Some(2) { TINT } else { skin::DIALOG })
                 .child(txt(12., 16., 226., fonts::label(saved), 12., INK))
                 .child(icon(248., 16., "\u{e70d}", 9., SUB)),
-            94518, cx, |s, _, cx| {
-                let search = input::Edit::named(cx, String::new(), false, L::t("set.uiFont"));
-                search.update(cx, |e, _| {
-                    e.hint = Some(pages::field_hint("set.uiFont"));
+            94518, cx, |s, win, cx| {
+                let search = input::Edit::named(cx, String::new(), false, L::t("set.searchFonts"));
+                search.update(cx, |e, cx| {
+                    e.hint = Some(pages::field_hint("set.searchFonts"));
+                    e.search_header = true;
+                    if let Some(focus) = &e.focus { win.focus(focus, cx); }
                     e.limit = Some(128);
                 });
                 cx.observe(&search, |s, _, cx| {
