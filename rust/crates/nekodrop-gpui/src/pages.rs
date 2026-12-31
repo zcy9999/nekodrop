@@ -763,14 +763,18 @@ impl Ui {
     /// 同时保证它画在页脚和其它卡片之上。
     fn language_overlay(&self, d: Div, which: u8, anchor:f32, height:f32, cx: &mut Context<Self>) -> Div {
         let font_menu = which == 2;
-        let choices = if font_menu { fonts::choices() } else { locale_choices() };
+        let choices = if font_menu {
+            let Some(search) = &self.prefs.general.font_search else { return d };
+            fonts::choices(&search.read(cx).text)
+        } else { locale_choices() };
         let width = if font_menu { 264. } else { 160. };
         let (top_inset, bottom_inset) = self.nav_vertical_insets(cx);
         let scroll = f32::from(self.scroll.offset().y);
         let trigger_top = anchor+scroll;
         let max_y = height - bottom_inset - 4.;
         let min_y = top_inset + 4.;
-        let h = (8.+choices.len() as f32*28.).min((max_y - min_y - 48.).max(40.));
+        let available = (max_y - min_y - 48.).max(80.);
+        let h = if font_menu { available.min(328.) } else { (8.+choices.len() as f32*28.).min(available) };
         let below=trigger_top+36.;
         let y=if below+h<=max_y {below}else{(trigger_top-h-4.).max(min_y)};
         let current = match which {
@@ -778,6 +782,51 @@ impl Ui {
             1 => &self.sort_language,
             _ => self.prefs.general.ui_font.as_ref().unwrap_or(&self.state.ui_font),
         };
+        let scrim = at(0., 0., forms::WIDTH, height).occlude().on_mouse_down(
+            MouseButton::Left,
+            cx.listener(|s, _, _, cx| {
+                s.language_open = None;
+                cx.notify()
+            }),
+        );
+        if font_menu {
+            let search = self.prefs.general.font_search.as_ref().unwrap().clone();
+            let selected = choices.iter().position(|(c, _)| c == current);
+            let mut menu = panel(520. - width, y, width, h, 6., CARD)
+                .restyle(Part::Popup).shadow(motion::popup_shadow(1.)).occlude()
+                .child(panel(6., 6., width - 12., 30., 5., skin::DIALOG)
+                    .child(icon(16., 15., "\u{e721}", 12., SUB))
+                    .child(at(21., 0., width - 35., 30.).child(search)));
+            if choices.is_empty() {
+                menu = menu.child(center(width / 2., 56., width - 20., "—", 13., SUB));
+            } else {
+                let list = uniform_list("settings-fonts", choices.len(), cx.processor(
+                    move |_, range: std::ops::Range<usize>, _, cx| {
+                        range.map(|i| {
+                            let (code, name) = &choices[i];
+                            let sel = selected == Some(i);
+                            let color = if sel { TEAL } else { INK };
+                            let mut row = div().relative().w_full().h(px(28.)).shape(Part::Chip, 5.);
+                            row = if sel { row.bg(rgb(TINT)) } else { row.hover(|s| s.bg(rgb(TINT))) };
+                            if code.is_empty() {
+                                row = row.child(txt(8., 14., width - 24., name.clone(), 12., color));
+                            } else {
+                                row = row.child(txt(8., 14., width - 92., name.clone(), 12., color))
+                                    .child(txt(width - 80., 14., 68., "Aa 字 12", 13., color)
+                                        .font_family(code.clone()));
+                            }
+                            let family = code.clone();
+                            press(row, 1_900_000 + i, cx, move |s, _, _| {
+                                s.prefs.general.ui_font = Some(family.clone());
+                                s.language_open = None;
+                            }).aria_label(name.clone())
+                        }).collect::<Vec<_>>()
+                    }
+                )).track_scroll(&self.prefs.general.font_scroll).size_full();
+                menu = menu.child(at(4., 40., width - 8., h - 44.).child(list));
+            }
+            return d.child(scrim).child(menu);
+        }
         let selected = choices.iter().position(|(c, _)| c == current).unwrap_or(0);
         let mut menu = panel(520. - width, y, width, h, 6., CARD)
             .restyle(Part::Popup).shadow(motion::popup_shadow(1.))
@@ -794,9 +843,7 @@ impl Ui {
             }
             let id = 94600 + which as usize * 100 + i;
             let entry = press(row, id, cx, move |s, _, _| {
-                if font_menu {
-                    s.prefs.general.ui_font = Some(code.clone());
-                } else if which == 0 {
+                if which == 0 {
                     s.language = code.clone();
                 } else {
                     s.sort_language = code.clone();
@@ -807,13 +854,6 @@ impl Ui {
             let text = if sel { strong(text) } else { text };
             menu = menu.child(entry.child(text));
         }
-        let scrim = at(0., 0., forms::WIDTH, height).occlude().on_mouse_down(
-            MouseButton::Left,
-            cx.listener(|s, _, _, cx| {
-                s.language_open = None;
-                cx.notify()
-            }),
-        );
         d.child(scrim).child(menu)
     }
 }

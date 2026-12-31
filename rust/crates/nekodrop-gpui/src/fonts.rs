@@ -2,10 +2,11 @@
 //! Never feed a GDI display name or unchecked settings value to GPUI.
 //! Its Windows backend unwraps a failed .SystemUIFont lookup (also when
 //! falling back from another missing family).
-use std::{cell::Cell, sync::OnceLock};
+use std::cell::{Cell, RefCell};
 
 struct Catalog {
     families: Vec<String>,
+    aliases: std::collections::HashMap<String, String>,
     icons: &'static str,
 }
 
@@ -57,20 +58,7 @@ impl Catalog {
             families.push(family.to_owned());
         }
         for family in [
-            "Segoe UI Variable Text",
-            "Segoe UI",
-            "Microsoft YaHei UI",
-            "Microsoft JhengHei UI",
-            "Yu Gothic UI",
-            "Malgun Gothic",
-            "Leelawadee UI",
-            "HarmonyOS Sans",
-            "MiSans",
-            "PingFang SC",
-            "Noto Sans CJK SC",
-            "Source Han Sans SC",
-            "Arial",
-            "Tahoma",
+            "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Tahoma",
         ] {
             if !families.iter().any(|v| v.eq_ignore_ascii_case(family)) && available(family) {
                 families.push(family.to_owned());
@@ -88,18 +76,48 @@ impl Catalog {
         } else {
             ""
         };
-        Self { families, icons }
+        Self { families, icons, aliases: Default::default() }
     }
 
     fn index(&self, saved: &str) -> Option<usize> {
-        self.families
-            .iter()
-            .position(|name| name.eq_ignore_ascii_case(saved))
+        self.families.iter().position(|name| name.eq_ignore_ascii_case(saved))
+            .or_else(|| self.aliases.get(&saved.to_lowercase())
+                .and_then(|canonical| self.families.iter().position(|n| n == canonical)))
+    }
+
+    fn add(&mut self, names: Vec<String>, available: impl Fn(&str) -> bool) {
+        let mut names: Vec<_> = names.into_iter().filter(|n| {
+            !n.trim().is_empty() && !n.starts_with(['.', '@']) && !n.chars().any(char::is_control)
+        }).collect();
+        if names.is_empty() { return; }
+        let existing = names.iter().find_map(|n| self.index(n));
+        let family = if let Some(i) = existing {
+            self.families[i].clone()
+        } else {
+            let Some(name) = names.iter().find(|n| available(n)) else { return };
+            self.families.push(name.clone());
+            name.clone()
+        };
+        if names.iter().any(|n| n.starts_with("Ark Pixel ")) {
+            names.push("方舟像素".to_owned() + &family);
+        }
+        for name in names {
+            self.aliases.insert(name.to_lowercase(), family.clone());
+        }
+    }
+
+    fn filtered(&self, query: &str) -> Vec<(String,String)> {
+        let query = query.trim().to_lowercase();
+        let matches: std::collections::HashSet<&str> = self.aliases.iter()
+            .filter(|(key,_)| !query.is_empty() && key.contains(&query))
+            .map(|(_,v)| v.as_str()).collect();
+        self.families.iter().filter(|n| query.is_empty() || matches.contains(n.as_str())
+            || n.to_lowercase().contains(&query)).map(|n| (n.clone(),n.clone())).collect()
     }
 }
 
 #[cfg(windows)]
-fn load() -> Catalog {
+fn load(full: bool) -> Catalog {
     use windows::{
         Win32::{
             Graphics::{DirectWrite::*, Gdi::LOGFONTW},
@@ -123,15 +141,16 @@ fn load() -> Catalog {
             .position(|&c| c == 0)
             .unwrap_or(info.lfFaceName.len());
         let system = String::from_utf16_lossy(&info.lfFaceName[..len]);
-        let fonts = (|| {
+        let collection = (|| {
             let factory: IDWriteFactory3 = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED).ok()?;
             let mut collection = None;
             factory
-                .GetSystemFontCollection(false, &mut collection, false)
+                .GetSystemFontCollection(false, &mut collection, full)
                 .ok()?;
-            collection?.GetFontSet().ok()
+            collection
         })();
-        Catalog::build(&system, |name| {
+        let fonts = collection.as_ref().and_then(|c| c.GetFontSet().ok());
+        let available = |name: &str| {
             let Some(fonts) = &fonts else { return false };
             let Ok(faces) = fonts.GetMatchingFonts(
                 &HSTRING::from(name),
@@ -147,23 +166,58 @@ fn load() -> Catalog {
                     .and_then(|f| f.CreateFontFace())
                     .is_ok()
             })
-        })
+        };
+        let mut c = Catalog::build(&system, available);
+        if full && let Some(collection) = collection {
+            let pinned = c.families.len();
+            for i in 0..collection.GetFontFamilyCount() {
+                let Ok(names) = collection.GetFontFamily(i).and_then(|f| f.GetFamilyNames()) else { continue };
+                let aliases = (0..names.GetCount()).filter_map(|j| {
+                    let len = names.GetStringLength(j).ok()? as usize;
+                    if len > 1024 { return None; }
+                    let mut buf = vec![0; len + 1];
+                    names.GetString(j, &mut buf).ok()?;
+                    String::from_utf16(&buf[..len]).ok()
+                }).collect();
+                c.add(aliases, available);
+            }
+            c.families[pinned..].sort_by_cached_key(|s| s.to_lowercase());
+        }
+        c
     }
 }
 
 #[cfg(not(windows))]
-fn load() -> Catalog {
+fn load(_: bool) -> Catalog {
     Catalog::build("", |_| false)
 }
 
-fn catalog() -> &'static Catalog {
-    static FONTS: OnceLock<Catalog> = OnceLock::new();
-    FONTS.get_or_init(load)
+// Keep the fast startup path for automatic mode. Only the menu and a
+// non-default saved choice need the complete local DirectWrite collection.
+thread_local! {
+    static FULL: RefCell<Option<Catalog>> = const { RefCell::new(None) };
+    static SELECTED: Cell<Option<&'static str>> = const { Cell::new(None) };
+    static USED: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
 }
 
-/// No saved choice: the face follows the language.
-const AUTO: usize = usize::MAX;
-thread_local! { static SELECTED: Cell<usize> = const { Cell::new(AUTO) }; }
+pub fn refresh() {
+    FULL.with_borrow_mut(|slot| *slot = Some(load(true)));
+}
+
+fn resolve(saved: &str) -> Option<&'static str> {
+    if saved.is_empty() { return None; }
+    FULL.with_borrow_mut(|slot| {
+        let c = slot.get_or_insert_with(|| load(true));
+        let name = &c.families[c.index(saved)?];
+        // GPUI uses static family references. Intern only actual selections.
+        Some(USED.with_borrow_mut(|used| {
+            if let Some(&known) = used.iter().find(|&&n| n == name.as_str()) { return known; }
+            let face: &'static str = Box::leak(name.clone().into_boxed_str());
+            used.push(face);
+            face
+        }))
+    })
+}
 
 // GPUI 0.2.2 drops DirectWrite's vertical glyph offsets. The fallback for
 // Thai, Leelawadee UI, needs them to lift a tone mark above a vowel; Tahoma's
@@ -174,7 +228,7 @@ fn auto_face(c: &Catalog) -> &str {
 }
 
 pub fn activate(saved: &str) -> bool {
-    let index = catalog().index(saved).unwrap_or(AUTO);
+    let index = resolve(saved);
     SELECTED.replace(index) != index
 }
 // A theme's font replaces only the automatic choice, never the user's own.
@@ -229,27 +283,23 @@ pub fn load_theme(cx: &gpui::App) {
     THEME.set(family);
 }
 pub fn ui_face() -> &'static str {
-    let c = catalog();
-    match c.families.get(SELECTED.get()) {
-        Some(family) => family,
-        None => THEME.get().unwrap_or_else(|| auto_face(c)),
-    }
+    SELECTED.get().or_else(|| THEME.get()).unwrap_or_else(|| auto_face(catalog()))
+}
+fn catalog() -> &'static Catalog {
+    static BASE: std::sync::OnceLock<Catalog> = std::sync::OnceLock::new();
+    BASE.get_or_init(|| load(false))
 }
 pub fn icon_face() -> &'static str {
     let icons = catalog().icons;
     if icons.is_empty() { ui_face() } else { icons }
 }
 pub fn label(saved: &str) -> String {
-    let c = catalog();
-    match c.index(saved) {
-        Some(i) => c.families[i].clone(),
-        None => format!("{} · {}", super::L::t("lang.auto"), auto_face(c)),
-    }
+    resolve(saved).map(str::to_owned).unwrap_or_else(|| format!("{} · {}", super::L::t("lang.auto"), auto_face(catalog())))
 }
-pub fn choices() -> Vec<(String, String)> {
-    std::iter::once((String::new(), label("")))
-        .chain(catalog().families.iter().map(|f| (f.clone(), f.clone())))
-        .collect()
+pub fn choices(query: &str) -> Vec<(String, String)> {
+    let mut out = FULL.with_borrow_mut(|slot| slot.get_or_insert_with(|| load(true)).filtered(query));
+    if query.trim().is_empty() { out.insert(0, (String::new(), label(""))); }
+    out
 }
 
 #[cfg(test)]
@@ -276,6 +326,19 @@ mod tests {
         assert_eq!(system_family("Example Unknown", |n| n == "Example"), None);
     }
     #[test]
+    fn local_aliases_and_unavailable_faces() {
+        let mut c = Catalog::build("", |_| false);
+        c.add(vec!["Ark Pixel 12px Prop zh-Hans".into()], |_| true);
+        c.add(vec!["Example".into(), "示例字体".into()], |_| true);
+        c.add(vec!["示例字体".into()], |_| true);
+        c.add(vec!["@vertical".into(), ".hidden".into()], |_| true);
+        c.add(vec!["Missing".into()], |_| false);
+        assert_eq!(c.filtered("方舟像素"), c.filtered("ARK PIXEL"));
+        assert_eq!(c.filtered("pixel").len(), 1);
+        assert_eq!(c.filtered("示例")[0].0, "Example");
+        assert_eq!(c.families.len(), 3);
+    }
+    #[test]
     fn missing_override_and_failed_enumeration_are_safe() {
         let c = Catalog::build("Missing Medium", |n| n == "Segoe UI");
         assert_eq!(c.families, ["Segoe UI"]);
@@ -285,7 +348,8 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn installed_faces_are_explicit() {
-        let c = catalog();
+        let c = load(true);
+        assert!(c.families.len() > 4);
         println!("Windows resolved: {:?}; icons: {}", c.families, icon_face());
         assert!(!ui_face().starts_with('.'));
         assert!(!icon_face().starts_with('.'));

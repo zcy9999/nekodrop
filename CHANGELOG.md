@@ -6,6 +6,22 @@
 
 ---
 
+## v3.9.0 (Preview / 预览版)
+
+### 中文
+
+- **界面字体**：设置中可选择 Windows 已安装、可正常加载的本地字体，不再限于预设列表。支持按中英文名称搜索，列表中可直接预览字形。
+- 新装字体后，重新打开字体菜单即可刷新。选择「自动」即可恢复主题或系统字体。已选字体被卸载时自动回退。
+- 小米互传：修复「所有人」模式下接收大文件时未回应手机心跳的问题（#914）。
+
+### English
+
+- **Interface font**: choose from usable local Windows font families, search by localized names and preview glyphs in the list.
+- Reopen the font menu to discover new fonts. Automatic follows the theme or system; missing selections fall back automatically.
+- Xiaomi Share: reply to phone heartbeats during large transfers in Everyone mode (#914).
+
+---
+
 ## v3.8.9 (Preview / 预览版)
 
 ### 中文
