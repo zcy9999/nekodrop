@@ -1968,8 +1968,14 @@ New-Item -ItemType Directory -Force $LogDir | Out-Null
 if ((Get-Item -LiteralPath $LogDir -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) {
   throw "Refusing reparse point: $LogDir"
 }
-Invoke-NekoIcacls $LogDir /setowner "*S-1-5-32-544"
-Invoke-NekoIcacls $LogDir /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F"
+# Do not write an error file into a directory we could not secure.
+try {
+  Invoke-NekoIcacls $LogDir /setowner "*S-1-5-32-544"
+  Invoke-NekoIcacls $LogDir /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F"
+} catch {
+  Write-Host ($_ | Out-String)
+  exit 935
+}
 Remove-Item (Join-Path $LogDir 'install-error.txt') -ErrorAction SilentlyContinue
 if (-not $DryRun) { Start-Transcript (Join-Path $LogDir 'install.log') -Force | Out-Null }
 $script:ServiceWasRunning = $false
