@@ -12,6 +12,7 @@ mod accessibility;
 mod identity;
 mod general;
 mod forms;
+mod star;
 mod thai;
 mod targets;
 mod linked;
@@ -274,6 +275,7 @@ struct Ui {
     mode: usize,
     tab: usize,
     banner: bool,
+    star: star::Prompt,
     folder: String,
     name: String,
     records: Vec<Record>,
@@ -347,6 +349,7 @@ impl Ui {
                 0
             },
             tab: if store.is_some() { 5 } else if demo && has("--modules") { 4 } else { 0 },
+            star: star::Prompt::new(demo && has("--star-prompt")),
             banner: has("--snapshot") || (demo && has("--update-banner")),
             folder: String::new(),
             name: String::new(),
@@ -757,6 +760,7 @@ impl Ui {
             Send => self.main_view(root, 440., height, w, cx),
             History | Settings | Wifi => unreachable!(),
         };
+        let content = self.star_prompt(content, width, height, w, cx);
         let content = if self.page == Main {
             let content=self.title_button(content,width,height,w,cx);
             let content=self.appearance_button(content,width,height,cx);

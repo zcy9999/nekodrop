@@ -249,6 +249,8 @@
   "set.uiFont": "表示フォント",
   "set.searchFonts": "フォントを検索",
   "set.noFonts": "一致するフォントがありません",
+  "star.title": "転送が完了しました",
+  "star.action": "気に入ったら GitHub でスターを",
   "set.cardRadius": "カードの角丸",
   "set.resetRadius": "リセット",
   "set.tab.general": "一般",

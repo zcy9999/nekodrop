@@ -76,6 +76,7 @@ pub struct Snapshot {
     pub tray_groups: Vec<nekodrop_win_shell::contract::ShellPluginMenuGroup>,
     pub plugin_dialog: Option<Value>,
     pub stored: Option<std::time::Instant>,
+    pub transfer_succeeded: bool,
     pub version: u64,
     pub accent: String,
     pub color_mode: String,
@@ -1129,6 +1130,7 @@ async fn run(
     let module_file = d.core.paths().plugins.with_file_name("modules.json");
     let mut modules = load_enabled_modules(&module_file);
     let mut s = Snapshot {
+        history: Arc::new(d.core.history()),
         themes: Arc::new(d.themes()),
         system: crate::skin::system(),
         materials: crate::material::supported(),
@@ -1200,7 +1202,7 @@ async fn run(
     let mut repair: Option<tokio::task::AbortHandle> = None;
     let mut tick = tokio::time::interval(Duration::from_millis(40));
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-    let (mut dirty, mut history, mut counter) = (true, true, 0u64);
+    let (mut dirty, mut history, mut counter) = (true, false, 0u64);
     let (results, mut updates) = mpsc::unbounded_channel::<Input>();
     let mut pending: Option<updater::Release> = None;
     let mut updating = false;
@@ -2073,7 +2075,11 @@ async fn run(
                     heartbeat = counter % 250 == 1;
                 }
                 if history {
-                    s.history = Arc::new(d.core.history());
+                    let rows = d.core.history();
+                    if !s.transfer_succeeded {
+                        s.transfer_succeeded = crate::star::new_success(&s.history, &rows);
+                    }
+                    s.history = Arc::new(rows);
                     history = false;
                     dirty = true
                 }

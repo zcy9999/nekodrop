@@ -249,6 +249,8 @@
   "set.uiFont": "Шрифт інтерфейсу",
   "set.searchFonts": "Пошук шрифтів",
   "set.noFonts": "Шрифтів не знайдено",
+  "star.title": "Передавання завершено",
+  "star.action": "Поставити зірку на GitHub",
   "set.cardRadius": "Заокруглення карток",
   "set.resetRadius": "Скинути",
   "set.tab.general": "Загальні",

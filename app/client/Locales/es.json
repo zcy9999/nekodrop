@@ -249,6 +249,8 @@
   "set.uiFont": "Fuente de la interfaz",
   "set.searchFonts": "Buscar fuentes",
   "set.noFonts": "No se encontraron fuentes",
+  "star.title": "Transferencia completada",
+  "star.action": "Dale una estrella a nekodrop en GitHub",
   "set.cardRadius": "Esquinas de tarjetas",
   "set.resetRadius": "Restablecer",
   "set.tab.general": "General",

@@ -249,6 +249,8 @@
   "set.uiFont": "인터페이스 글꼴",
   "set.searchFonts": "글꼴 검색",
   "set.noFonts": "일치하는 글꼴이 없습니다",
+  "star.title": "전송 완료",
+  "star.action": "nekodrop이 좋다면 GitHub에서 별을 주세요",
   "set.cardRadius": "카드 모서리",
   "set.resetRadius": "초기화",
   "set.tab.general": "일반",

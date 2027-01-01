@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 mod feedback;
 const SITE: &str = "https://nekodrop.studiozhe.com/";
-const REPO: &str = "https://github.com/zheznanohana/nekodrop";
+pub(super) const REPO: &str = "https://github.com/zheznanohana/nekodrop";
 const QQ: &str = "1137780084";
 const GROUP: &str = "https://qm.qq.com/q/xMvpfXjdp8";
 const TELEGRAM: &str = "https://t.me/+CY1qB0Bj79A0YWU1";

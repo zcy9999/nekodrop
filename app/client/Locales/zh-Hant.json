@@ -249,6 +249,8 @@
   "set.uiFont": "介面字型",
   "set.searchFonts": "搜尋字型",
   "set.noFonts": "找不到相符的字型",
+  "star.title": "傳輸成功",
+  "star.action": "喜歡 nekodrop？到 GitHub 點亮一顆星",
   "set.cardRadius": "卡片圓角",
   "set.resetRadius": "重設",
   "set.tab.general": "一般",

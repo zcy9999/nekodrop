@@ -249,6 +249,8 @@
   "set.uiFont": "Interface font",
   "set.searchFonts": "Search fonts",
   "set.noFonts": "No matching fonts",
+  "star.title": "Transfer complete",
+  "star.action": "Like nekodrop? Star it on GitHub",
   "set.cardRadius": "Card corners",
   "set.resetRadius": "Reset",
   "set.tab.general": "General",

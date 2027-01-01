@@ -249,6 +249,8 @@
   "set.uiFont": "خط الواجهة",
   "set.searchFonts": "البحث عن الخطوط",
   "set.noFonts": "لا توجد خطوط مطابقة",
+  "star.title": "اكتمل النقل",
+  "star.action": "هل أعجبك nekodrop؟ امنحه نجمة على GitHub",
   "set.cardRadius": "استدارة زوايا البطاقات",
   "set.resetRadius": "إعادة تعيين",
   "set.tab.general": "عام",

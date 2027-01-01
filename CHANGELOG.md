@@ -1,8 +1,28 @@
 # Changelog / 更新日志
 
 > Release channels / 发布通道：
-> - **Stable（稳定版 / Latest）**：长期保留、经过稳定基线锁定的版本。当前稳定版为 **`v3.8.6`**（首个稳定基线为 `v0.1.22`）。
+> - **Stable（稳定版 / Latest）**：长期保留、经过稳定基线锁定的版本。当前稳定版为 **`v3.9.2`**（首个稳定基线为 `v0.1.22`）。
 > - **Preview（预览版 / Pre-release）**：持续迭代的预览版（客户端默认也会收到；取消勾选「包括预览版」就只收稳定版）；GitHub Releases 保留最新 5 个非稳定版（预览版、测试版），稳定版从 v2.8.0 起保留（已撤回的版本除外），历史 Git Tag 全部保留。
+
+---
+
+## v3.9.2 (Stable / 稳定版)
+
+### 中文
+
+- **阿拉伯语**：可在「设置 → 常规 → 语言」选择 العربية，也可跟随 Windows。侧栏、设置、Wi-Fi 列表和输入框适配从右到左的阅读顺序。感谢 @exno3 提供译文（#908、#927）。
+- **界面字体**：可搜索和预览本机已安装的 Windows 字体，拖动滚动条浏览列表。新安装的字体重新展开菜单即可选择。
+- **文件互传**：修复小米互传接收大文件中断、LocalSend 长文件夹名被展开的问题。AirDrop 可识别 Nikon ZR、Zf、Z8、Z9 相机。发送目标离线时显示可读提示，华为分享发送失败时显示所处阶段。
+- **无线连接**：改进 Wi-Fi 握手重试和 AirDrop 自动选频，修复部分 WCN7850 的接收停滞问题。新增 Intel AC 8265 实验性按需支持和指定 WCN7850 板型的可选并发模式。
+- **安装与排障**：修复安装时旧防火墙规则已不存在仍报错的问题（#923）。并发模式诊断增加重试和队列数据，MCP 可通过 test_events 查看 AirDrop 接收过程。
+
+### English
+
+- **Arabic**: select العربية under Settings → General → Language or follow Windows. Navigation, settings, Wi-Fi lists and input fields support right-to-left reading. Thanks to @exno3 for the translations (#908, #927).
+- **Interface fonts**: search and preview installed Windows fonts and drag the scrollbar to browse. Reopen the picker to see newly installed fonts.
+- **Transfers**: fixed interrupted large Xiaomi transfers and flattened LocalSend folders with long names. AirDrop recognizes Nikon ZR, Zf, Z8 and Z9 cameras. Offline targets and Huawei Share failures now have clearer messages.
+- **Wireless**: improved Wi-Fi handshake retries and automatic AirDrop channel selection, and fixed reception stalls on some WCN7850 adapters. Added experimental on-demand support for Intel AC 8265 and optional concurrent mode on selected WCN7850 boards.
+- **Setup and diagnostics**: missing old firewall rules no longer block setup (#923). Concurrent mode reports retries and queue data, and MCP test_events shows the stages of incoming AirDrop transfers.
 
 ---
 

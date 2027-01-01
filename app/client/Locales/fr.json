@@ -249,6 +249,8 @@
   "set.uiFont": "Police de l’interface",
   "set.searchFonts": "Rechercher une police",
   "set.noFonts": "Aucune police trouvée",
+  "star.title": "Transfert terminé",
+  "star.action": "Donnez une étoile à nekodrop sur GitHub",
   "set.cardRadius": "Coins des cartes",
   "set.resetRadius": "Réinitialiser",
   "set.tab.general": "Général",

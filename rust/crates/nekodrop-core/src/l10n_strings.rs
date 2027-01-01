@@ -252,6 +252,8 @@ pub static STRINGS: &[(&str, &str, &str)] = &[
     ("set.uiFont","界面字体","Interface font"),
     ("set.searchFonts","搜索字体","Search fonts"),
     ("set.noFonts","没有匹配的字体","No matching fonts"),
+    ("star.title","传输成功","Transfer complete"),
+    ("star.action","喜欢 nekodrop？去 GitHub 点亮一颗星","Like nekodrop? Star it on GitHub"),
     ("set.cardRadius","卡片圆角","Card corners"),
     ("set.resetRadius","重置","Reset"),
     ("set.tab.general", "常规", "General"),

@@ -249,6 +249,8 @@
   "set.uiFont": "ฟอนต์ของหน้าจอ",
   "set.searchFonts": "ค้นหาแบบอักษร",
   "set.noFonts": "ไม่พบแบบอักษรที่ตรงกัน",
+  "star.title": "ถ่ายโอนสำเร็จ",
+  "star.action": "ชอบ nekodrop ไหม ให้ดาวบน GitHub",
   "set.cardRadius": "ความมนของการ์ด",
   "set.resetRadius": "รีเซ็ต",
   "set.tab.general": "ทั่วไป",

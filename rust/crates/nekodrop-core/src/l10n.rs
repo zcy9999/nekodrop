@@ -366,7 +366,7 @@ mod tests {
         assert_eq!(L::detect("auto", "ar_EG"), "ar");
         assert_eq!(L::detect("auto", "ar-SA"), "ar");
         assert_eq!(L::detect("en", "ar-AE"), "en");
-        assert_eq!(count, 1118);
+        assert_eq!(count, 1120);
         assert_eq!(L::t_for("zh", "set.searchFonts"), "搜索字体");
         assert_eq!(L::t_for("en", "set.noFonts"), "No matching fonts");
         for lang in ["zh", "en", "zh-Hant", "ja", "ko", "es", "fr", "ru", "uk", "th", "ar"] {
