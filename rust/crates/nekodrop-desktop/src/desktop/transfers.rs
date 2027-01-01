@@ -1395,13 +1395,21 @@ impl Transfers {
             else {
                 // The radar snapshot may outlive a sendable peer. Do not
                 // expose the routing key or retry against a replacement.
-                let reason = match self.peers.iter().find(|p| p.id == key) {
+                let peer = self.peers.iter().filter(|p| p.id == key)
+                    .max_by_key(|p| (!p.for_ask, p.busy));
+                let reason = match peer {
+                    Some(p) if p.busy && !p.for_ask => "link.busy",
                     _ if self.stale.contains_key(&key) => "link.changed",
-                    Some(p) if p.busy => "link.busy",
-                    Some(p) if p.unsupported || p.for_ask => "link.blocked",
-                    _ => "link.changed",
+                    Some(_) => "link.blocked",
+                    None => "link.changed",
                 };
-                errors.push(L::t(reason));
+                let message = L::t(reason);
+                let name = peer.map(|p| p.name.trim()).unwrap_or_default();
+                errors.push(if name.is_empty() || name.contains(&key) {
+                    message
+                } else {
+                    format!("{name}: {message}")
+                });
                 continue;
             };
             let id = Uuid::new_v4().to_string();
@@ -1710,26 +1718,31 @@ mod transfer_parity {
     fn unavailable_send_targets_do_not_leak_routing_keys_or_start_transfers() {
         with_airdrop(|core, tr| {
             let key = "airdrop:sample-peer";
-            let rejected = |tr: &mut Transfers, reason: &str| {
+            let rejected = |tr: &mut Transfers, reason: &str, prefix: &str| {
                 let error = tr.send(core, vec!["a.txt".into()], vec![key.into()]).unwrap_err();
-                assert_eq!(error, L::t(reason));
+                assert_eq!(error, format!("{prefix}{}", L::t(reason)));
                 assert!(!error.contains(key));
                 assert!(tr.outgoing.is_empty());
                 assert!(core.history().is_empty());
             };
-            rejected(tr, "link.changed");
+            rejected(tr, "link.changed", "");
             tr.peers.push(PeerDevice::new(key, "Phone", "airdrop"));
             tr.stale.insert(key.into(), Instant::now());
-            rejected(tr, "link.changed");
-            tr.stale.clear();
+            rejected(tr, "link.changed", "Phone: ");
             tr.peers[0].busy = true;
-            rejected(tr, "link.busy");
+            rejected(tr, "link.busy", "Phone: ");
+            tr.stale.clear();
             tr.peers[0].busy = false;
             tr.peers[0].for_ask = true;
-            rejected(tr, "link.blocked");
-            tr.peers[0].for_ask = false;
-            tr.peers[0].unsupported = true;
-            rejected(tr, "link.blocked");
+            rejected(tr, "link.blocked", "Phone: ");
+            tr.peers.push(PeerDevice::new(key, "Sender", "airdrop"));
+            tr.peers[1].busy = true;
+            rejected(tr, "link.busy", "Sender: ");
+            tr.peers[1].busy = false;
+            tr.peers[1].unsupported = true;
+            rejected(tr, "link.blocked", "Sender: ");
+            tr.peers[1].name = key.into();
+            rejected(tr, "link.blocked", "");
         });
     }
 
