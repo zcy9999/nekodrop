@@ -206,12 +206,12 @@ fn parse_offer(fields: &[(usize, &[u8])], desktop_sender: bool) -> io::Result<Of
         });
         match (repeated, grouped) {
             (Some(n), Some(sum)) if count == 0 && unique && valid(n) && n == sum => n,
-            // Mate 70 RS reports one top-level item in field 7 for a folder
-            // with multiple files in field 6. Restrict this exception to the
-            // seven-field mobile offer; do not generalize other disagreements.
+            // In the Mate 70 RS folder trace, field 7 counts one top-level
+            // item while field 6 counts its files. Match only that wire layout,
+            // not the sender identity hint. DFile checks the actual headers.
             (Some(n), Some(1))
-                if count == 0 && !desktop_sender && n > 1 && valid(n)
-                    && fields.len() == 7 && (1..=7).all(|tag| field(fields, tag).is_some()) => n,
+                if count == 0 && n > 1 && valid(n)
+                    && fields.iter().map(|(tag, _)| *tag).eq([2, 3, 4, 5, 6, 7, 1]) => n,
             _ => {
                 let tags: Vec<_> = fields.iter().map(|(t, _)| *t).collect();
                 return Err(bad(format!(
@@ -368,7 +368,14 @@ mod tests {
         let parsed = tlvs(&raw).unwrap();
         let offer = parse_offer(&parsed, false).unwrap();
         assert_eq!((offer.count, offer.total), (3, 21_448_782_840));
-        assert!(parse_offer(&parsed, true).is_err());
+        // Sender capability hints must not decide file counts.
+        assert_eq!(parse_offer(&parsed, true).unwrap().count, 3);
+        let mut extra = fields.to_vec();
+        extra.push((8, b"1"));
+        assert!(parse_offer(&extra, false).is_err());
+        let mut ordinary = fields.to_vec();
+        ordinary.sort_by_key(|f| f.0);
+        assert!(parse_offer(&ordinary, false).is_err());
         for tag in 1..=7 {
             let mut changed = fields.to_vec();
             changed.retain(|f| f.0 != tag);
