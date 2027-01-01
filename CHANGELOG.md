@@ -10,19 +10,129 @@
 
 ### 中文
 
-- **阿拉伯语**：可在「设置 → 常规 → 语言」选择 العربية，也可跟随 Windows。侧栏、设置、Wi-Fi 列表和输入框适配从右到左的阅读顺序。感谢 @exno3 提供译文（#908、#927）。
-- **界面字体**：可搜索和预览本机已安装的 Windows 字体，拖动滚动条浏览列表。新安装的字体重新展开菜单即可选择。
-- **文件互传**：修复小米互传接收大文件中断、LocalSend 长文件夹名被展开的问题。AirDrop 可识别 Nikon ZR、Zf、Z8、Z9 相机。发送目标离线时显示可读提示，华为分享发送失败时显示所处阶段。
-- **无线连接**：改进 Wi-Fi 握手重试和 AirDrop 自动选频，修复部分 WCN7850 的接收停滞问题。新增 Intel AC 8265 实验性按需支持和指定 WCN7850 板型的可选并发模式。
-- **安装与排障**：修复安装时旧防火墙规则已不存在仍报错的问题（#923）。并发模式诊断增加重试和队列数据，MCP 可通过 test_events 查看 AirDrop 接收过程。
+从 **v3.8.6 Stable** 升级：本版汇总 v3.8.7、v3.8.8、v3.8.9、v3.9.0、v3.9.1 五个预览版和 v3.9.2 的改动。[查看全部提交](https://github.com/zheznanohana/nekodrop/compare/v3.8.6...v3.9.2)
+
+#### 界面、字体与语言
+
+- **阿拉伯语**：在「设置 → 常规 → 语言」选择 العربية，或跟随 Windows 系统语言。侧栏、设置、Wi-Fi 列表和输入框支持从右到左排版。阿拉伯语与文件名、数字混排时保持阅读顺序，移动光标或选择文字时保留字母连写（#908、#927，感谢 @exno3）。
+- **Windows 界面字体**：可选择本机已安装且能正常加载的字体，按中英文名称搜索并预览字形。启动时只验证已选字体，列表在后台刷新。安装新字体后重新展开菜单即可选择；选「自动」跟随主题或系统，已选字体被卸载后自动回退（#915）。
+- **字体菜单与圆角**：展开即可输入，点清除按钮恢复完整列表。新增可拖动滚动条、选中勾号和简洁的 Aa 预览，改进滚动和光标跟随。按 Esc 优先收起菜单。统一弹出菜单圆角，保留主题自定义圆角（#919）。
+- **深色模式**：修复「自动接收」确认框白底白字，以及 Apple 账号、反馈、插件弹窗文字不可见的问题（#892、#903，感谢 @charleszhang309、@CoderNoel）。
+
+#### AirDrop 与设备发现
+
+- **电脑名称与相机图标**：通过 mDNS 广播设备名，部分相机等发送端不再显示十六进制标识。发件人名称精确匹配 Nikon ZR、Zf、Z8 或 Z9 时显示相机图标（#911、#913、#916，感谢 @ZacharyHu0）。
+- **拒收与回执**：对端接受 `/Ask` 后又拒绝 `/Upload` 时，及时结束任务并清除忙碌状态。区分明确拒收和最终回执未确认，不让含糊的 HTTP 回复影响路由评分。即使设备行消失也处理发送结果，避免重复发起同一任务。新增 TLS 回环拒收与重试测试（#886，感谢 @KagurazakaHanabi）。
+- **AWDL 自动选频与被动信道恢复**：仅在当前自动信道出现 AWDL 单播或对端通告后才写入信道缓存；当 Wi-Fi 在线且当前 5 GHz 信道持续被动无收发时自动回退至可用信道，并隔离睡眠唤醒与建连重试统计（#872，感谢 @KagurazakaHanabi）。
+- **连接恢复**：控制管道重连后恢复 AirDrop 活动和面板状态，按发送任务跟踪进度。建连停滞时允许换信道，已建立的请求和传输不受干扰；暂停期间保留最后有效接收时间（#872、#886）。
+- **发送目标失效**：设备离线、目标变更或忙碌时显示本地化状态，不再显示内部设备 ID。多目标发送保留可用的设备名（#922、#926）。
+
+#### 跨设备互传与文件保存
+
+- **小米互传接收大文件**：修复「所有人」模式下手机发文件到电脑，传到约 10 秒就中断的问题。从弹出接收确认到文件写完，电脑都会持续回应手机的心跳。感谢群友提供诊断报告（#914）。
+- **LocalSend 超长文件夹名**：图集名很长时保留文件夹层级，不再把图片平铺到上一级目录；前缀相同的长文件夹也会分开存放（#907、#909，感谢 @Neptune-Gear）。
+- **华为分享文件夹接收（实验性）**：当文件夹请求的主文件数（字段 3）为 0 且总字节数非零时，仅在字段 6 与字段 7 分类求和一致且合法时采用交叉核对后的文件数；证据不足时仍安全拒收并补充脱敏数值诊断（#828、#894）。
+- **华为分享发送失败提示**：发送邀请前就断开时，会显示停在哪一步（#885、#905）。
+- 华为分享拒绝 offer 时的 `unsupported number of files` 日志补充输出 `count`、`total` 与脱敏 TLV tag 列表，便于定位文件夹发送协议（#828、#878）。
+- 修复网址快捷方式路径含反斜杠导致丢失域名、以及在 UTF-16 边界截断组合 Emoji 的问题（#876，感谢 @charleszhang309）。
+- 修复 Windows 接收同名长文件追加编号后缀（`-1` 等）超过 255 UTF-16 单元导致保存失败的问题（#877，感谢 @charleszhang309）。
+
+#### 新增网卡与可选模式
+
+- **UGREEN AIC8800DC（USB `A69C:88DE`）**：新增独立纯用户态 WinUSB 2.4 GHz 按需 AirDrop 后端 `aicradio`（`nekodrop-radio-aic.exe`），支持按选定 PnP 实例绑定并在多张同类网卡存在歧义时安全拒绝（#856，感谢 @Futaoj）。
+- **MSI AXE5400 GUAXE54（USB `0DB0:991D`）**：新增实验性按需 AirDrop 支持，自动选频规避不可发现的 149 信道且避免重复重启，保留手动固定信道与其他网卡行为（#863，感谢 @Alecmin038）。
+- **MSI AXE5400 GUAXE54（`0DB0:991D`）**：新增可选的 149 信道单次试探脚本及文档，失败后自动回退至 6 信道（#882，感谢 @Alecmin038）。
+- **Intel Wireless-AC 8265（`8086:24FD`）**：在 `iwmradio` 中新增 8000 系列 / API 36 实验性按需 AirDrop 后端支持（#887，感谢 @yadaklinus）。
+- **MediaTek MT7921（`SUBSYS_46801A3B REV_00`）**：为该已实测板型开启实验性 5 GHz「上网和 AirDrop 同时用」模式，并完善休眠清理锁竞争与恢复流程（#855，感谢 @YoungSx）。
+- **Qualcomm WCN7850（`17AA:E0E6`，ThinkPad T14s Gen 6 / NCM825）**：支持自动接管并精确匹配 PCI 总线、设备和功能号（BDF）。该板型默认启用 `AlignAuto` 内存对齐策略（大于 512 KiB 的首轮 WLFW 段按 2 的幂对齐，`<= 512 KiB` 分片保持 64 KiB），修复内存较大且连续空间充足时首轮 `QMI RESPOND_MEM` 触发固件 `SYSERR` 的问题（#891，感谢 @Sailiono）。
+- **Qualcomm WCN7850（`17CB:1107`，`SUBSYS_E0E617AA`）**：新增可选的实验性「上网和 AirDrop 同时用」模式（#897，感谢 @Sailiono）。
+
+#### 无线连接、兼容性与诊断
+
+- **Wi-Fi 握手**：路由器重发握手消息时不再误报密码错误而连接失败（#895，感谢 @Sailiono）。
+- **WPA/WPA2 混合网络**：手动连接使用 TKIP 组密钥的混合网络时，不再提示网卡无法使用；自动连接的规则不变（#899、#912，感谢 @l836794420-arch）。
+- **Intel AX211（Ma/GF）**：并发接收 AirDrop 时，等待站点普通与聚合发送队列排空后再发最终 `PM=1` 休眠通知并切入固件省电，正确处理入队被拒与边界回退，避免并发发送卡死（#812，感谢 @gavinzhangth）。
+- **Intel AX211（Panther Lake GF，`8086:E440` / `SUBSYS_00948086`）**：屏蔽该板型的高吞吐（HE80）选项与 `--he80` 启动参数，避免开启后单播接收为 0 导致无法发现设备，不影响其他 AX211 型号（#831）。
+- **MediaTek AWDL 兼容性**：按每个对端实际宣告的 HT/VHT/HE 接收能力动态配置 STA_REC/WTBL 速率与带宽，修复 iPhone 5s 等老款 iPhone 无法兼容的问题，同时保持对端主信道上下文与在线 PHY 更新不中断 BA 会话（#881，感谢 @YoungSx）。
+- **MediaTek MT7921**：复位时读到无效寄存器值就停止写入，直到重新打开设备（#901，感谢 @YoungSx）。
+- **Qualcomm WCN7850 稳定性**：修复处理固件消息时重复归还接收缓冲、导致收包卡住的问题；严格内存对齐只用于需要它的板型，其他板型保持原来的默认值（#896、#898，感谢 @Sailiono）。
+- **并发模式诊断**：修正同信道时误报「让出时间」的计数，并补齐 Wi-Fi 重试、排队和 TAP 延迟数据（#888、#902、#906）。
+
+#### 插件与 MCP
+
+- **插件界面语言**：API 3 界面插件可以跟随 nekodrop 的界面语言，切换语言后无需重启插件（#904，感谢 @CoderNoel）。
+- **MCP 接收事件**：新增只读工具 `test_events`，可按请求和游标逐条查看 AirDrop 接收过程与结果（#910，感谢 @gavinzhangth）。
+
+#### 安装、安全与开发工具
+
+- **安装程序**：清理旧防火墙规则时，若规则已不存在，复查安装器规则组后继续安装。其他查询或删除错误仍会正常报告（#923、#925）。
+- 加固 SYSTEM 服务的外部无线电插件加载链路：服务不再采纳 `%ProgramData%\nekodrop\service.json` 中的 `allowUnsignedLocalRadioPlugins` 开关，始终强制校验 ECDSA P-256 签名与 `exeSha256`；加载前拒绝重解析点并校验目录与文件归属为 `LocalSystem` 或 `Administrators`；安装程序在错误保护内自动隔离非管理员预置的 `radios` 与 `service.json`（#833、#878）。
+- 补充干净 Windows VM 中验证 `WinAwdlRadio` 驱动暂存与移除的测试文档，并新增 Windows 11 x64 register-proxy INF 离线验证脚本与说明（#875、#879，感谢 @monnyschouten94-arch）。
+- **Windows 11 register-proxy 离线验证脚本**：完善写入被中断时的临时目录清理并改用校验后的输出路径（#884，感谢 @monnyschouten94-arch）。
+- **依赖更新**：更新 Linux 间接依赖 zbus（5.19.3、6.12.0）和 zgvariant（2.1.0），移除旧的 zbus 审计例外（#930）。
 
 ### English
 
-- **Arabic**: select العربية under Settings → General → Language or follow Windows. Navigation, settings, Wi-Fi lists and input fields support right-to-left reading. Thanks to @exno3 for the translations (#908, #927).
-- **Interface fonts**: search and preview installed Windows fonts and drag the scrollbar to browse. Reopen the picker to see newly installed fonts.
-- **Transfers**: fixed interrupted large Xiaomi transfers and flattened LocalSend folders with long names. AirDrop recognizes Nikon ZR, Zf, Z8 and Z9 cameras. Offline targets and Huawei Share failures now have clearer messages.
-- **Wireless**: improved Wi-Fi handshake retries and automatic AirDrop channel selection, and fixed reception stalls on some WCN7850 adapters. Added experimental on-demand support for Intel AC 8265 and optional concurrent mode on selected WCN7850 boards.
-- **Setup and diagnostics**: missing old firewall rules no longer block setup (#923). Concurrent mode reports retries and queue data, and MCP test_events shows the stages of incoming AirDrop transfers.
+Upgrading from **v3.8.6 Stable**? This release includes all changes from the five previews (v3.8.7, v3.8.8, v3.8.9, v3.9.0 and v3.9.1), plus the changes in v3.9.2. [Compare all commits](https://github.com/zheznanohana/nekodrop/compare/v3.8.6...v3.9.2)
+
+#### Interface, fonts and languages
+
+- **Arabic**: Select العربية under Settings → General → Language or follow Windows. Navigation, settings, Wi-Fi lists and input fields support right-to-left layout. Mixed text preserves filenames and numbers, and Arabic letters stay joined when moving the caret or selecting text (#908, #927, thanks @exno3).
+- **Windows fonts**: Choose installed font families, search by English or localized name and preview glyphs. Startup checks only the selected font. The list refreshes in the background when reopened. Automatic follows the theme or system, and unavailable fonts fall back automatically (#915).
+- **Font picker and menus**: Type immediately after opening the picker, clear the search to restore the list, or press Esc to dismiss the menu first. Added a draggable scrollbar, selection checkmark and compact Aa previews. Improved scrolling and caret visibility, and refined popup corners while preserving theme overrides (#919).
+- **Dark mode**: Fixed white-on-white text in the auto-accept confirmation and invisible text in Apple Account, feedback and plugin dialogs (#892, #903, thanks @charleszhang309 and @CoderNoel).
+
+#### AirDrop and device discovery
+
+- **PC name and camera icons**: AirDrop advertises the device name via mDNS so senders such as cameras can show a readable name instead of a hexadecimal ID. Exact Nikon ZR, Zf, Z8 and Z9 sender names now get a camera icon (#911, #913, #916, thanks @ZacharyHu0).
+- **Refusals and receipts**: Clear the busy state when a peer accepts `/Ask` but refuses `/Upload`. Distinguish a definite refusal from an unconfirmed receipt without penalizing the route for ambiguous HTTP replies. Finish tracking sends even if the peer disappears, prevent duplicates and cover refusal and retry in TLS loopback tests (#886, thanks @KagurazakaHanabi).
+- **AWDL channel validation & passive recovery**: Persist auto-selected AWDL channels only after observing AWDL unicast or peer activity on that channel, recover automatically from passive no-traffic 5 GHz channels, and isolate sleep/wake and connection-retry stats (#872, thanks @KagurazakaHanabi).
+- **Connection recovery**: Restore AirDrop activity and panel state after control-pipe reconnects and track each send separately. Stalled connections can switch channels without disrupting active requests or transfers. Pauses preserve the last valid receive time (#872, #886).
+- **Unavailable destinations**: Show localized messages for offline, changed or busy targets instead of internal device IDs. Multi-target messages retain available device names (#922, #926).
+
+#### Cross-device transfers and file handling
+
+- **Receiving large files from Xiaomi phones**: Fix transfers from a phone to the PC in "Everyone" mode breaking off after about 10 seconds. The PC now keeps answering the phone's heartbeats from the accept prompt until the files are written. Thanks to the group member who sent the diagnostic report (#914).
+- **Long folder names in LocalSend**: Keep the folder structure when an album name is very long instead of placing its pictures in the parent folder, and keep long folders with the same prefix apart (#907, #909, thanks @Neptune-Gear).
+- **Huawei Share folder offers (experimental)**: Cross-check field 6 against the sum of extension counts in field 7 when a folder offer reports zero in field 3 with non-zero total bytes; continue rejecting uncorroborated offers with redacted count diagnostics (#828, #894).
+- **Huawei Share send errors**: Show which step was reached when the connection drops before the offer is sent (#885, #905).
+- Include `count`, `total`, and redacted offer TLV tags in Huawei Share's `unsupported number of files` error log to aid folder-transfer debugging (#828, #878).
+- Keep hostnames in `.url` shortcut names when URLs contain backslashes and truncate on extended grapheme cluster boundaries so compound emojis stay intact (#876, thanks @charleszhang309).
+- Truncate long filenames on grapheme boundaries before appending collision suffixes (`-1`, etc.) so Windows 255 UTF-16 unit limits no longer break saving duplicate long files (#877, thanks @charleszhang309).
+
+#### New adapters and optional modes
+
+- **UGREEN AIC8800DC (USB `A69C:88DE`)**: Add experimental On-Demand 2.4 GHz WinUSB radio backend `aicradio` (`nekodrop-radio-aic.exe`) with strict PnP instance binding and fail-closed handling when multiple matching adapters are present (#856, thanks @Futaoj).
+- **MSI AXE5400 GUAXE54 (USB `0DB0:991D`)**: Add experimental On-Demand AirDrop support, remapping automatic channel 149 to 6 without restart loops while preserving manual pins and other boards (#863, thanks @Alecmin038).
+- **MSI AXE5400 GUAXE54 (`0DB0:991D`)**: Add an opt-in channel 149 trial script and guide with one fallback to channel 6 (#882, thanks @Alecmin038).
+- **Intel Wireless-AC 8265 (`8086:24FD`)**: Add experimental On-Demand AirDrop support in `iwmradio` for the 8000-family / API 36 firmware and legacy RX path (#887, thanks @yadaklinus).
+- **MediaTek MT7921 (`SUBSYS_46801A3B REV_00`)**: Enable experimental 5 GHz Concurrent mode for this verified board and tighten suspend cleanup contention handling (#855, thanks @YoungSx).
+- **Qualcomm WCN7850 (`17AA:E0E6`, ThinkPad T14s Gen 6 / NCM825)**: Add verified OEM board takeover with exact BDF matching and use `AlignAuto` by default on this board (power-of-2 alignment for `> 512 KiB` Round-1 WLFW segments, 64 KiB for `<= 512 KiB` chunks), resolving Round-1 `QMI RESPOND_MEM` firmware `SYSERR` on unfragmented high-RAM hosts (#891, thanks @Sailiono).
+- **Qualcomm WCN7850 (`17CB:1107`, `SUBSYS_E0E617AA`)**: Add an opt-in, experimental mode for using Wi-Fi and AirDrop together (#897, thanks @Sailiono).
+
+#### Wireless connectivity, compatibility and diagnostics
+
+- **Wi-Fi handshake**: Fix connections failing with a wrong-password error when the router retransmits a handshake message (#895, thanks @Sailiono).
+- **Mixed WPA/WPA2 networks**: Manual connections to mixed networks with a TKIP group key are no longer refused; automatic connections keep their existing rules (#899, #912, thanks @l836794420-arch).
+- **Intel AX211 (Ma/GF)**: Defer the final `PM=1` null frame and firmware power save until both normal and aggregate station TX rings drain, and handle rejected `PM=1` enqueues cleanly without stalling concurrent transfers (#812, thanks @gavinzhangth).
+- **Intel AX211 (Panther Lake GF, `8086:E440` / `SUBSYS_00948086`)**: Disable the High-Throughput (HE80) option and `--he80` launch flag on this specific board so enabling it no longer causes zero unicast RX data and broken discovery, while keeping other AX211 models unchanged (#831).
+- **MediaTek AWDL peer capabilities**: Parse each peer's advertised HT/VHT/HE receive capabilities instead of hardcoding VHT80/HE 2SS, improving compatibility with legacy iPhones (such as iPhone 5s) while preserving AWDL home context and refreshing late PHY updates without tearing down active BA sessions (#881, thanks @YoungSx).
+- **MediaTek MT7921**: Stop register writes when a reset reads an invalid value, until the device is reopened (#901, thanks @YoungSx).
+- **Qualcomm WCN7850 stability**: Fix receive buffers being returned twice while handling firmware messages, which could stall reception, and apply strict memory alignment only to the board that needs it (#896, #898, thanks @Sailiono).
+- **Concurrent mode diagnostics**: Fix false airtime-yield counts on a shared channel and add Wi-Fi retry, queue and TAP delay data (#888, #902, #906).
+
+#### Plugins and MCP
+
+- **Plugin language**: API 3 UI plugins can follow nekodrop's language and update without a restart (#904, thanks @CoderNoel).
+- **MCP receive events**: The read-only `test_events` tool reports AirDrop receive progress and results per request, with a cursor for reading subsequent events (#910, thanks @gavinzhangth).
+
+#### Installation, security and developer tools
+
+- **Installer**: If an old firewall rule is already gone, setup rechecks the installer’s rule group and continues. Other query or removal failures are still reported (#923, #925).
+- Harden SYSTEM-service external radio plugin loading: both Rust and C# services now ignore `allowUnsignedLocalRadioPlugins` in `%ProgramData%\nekodrop\service.json` and always enforce ECDSA P-256 signature and `exeSha256` verification, reject reparse points, and verify `LocalSystem` or `Administrators` ownership on the plugin root, parent directory, and plugin files; `install.ps1` quarantines pre-existing untrusted `radios` and `service.json` entries inside the installer trap (#833, #878).
+- Document how to test `WinAwdlRadio` staging and removal in a clean Windows VM and add an offline Windows 11 x64 register-proxy INF verification script and tests (#875, #879, thanks @monnyschouten94-arch).
+- **Windows 11 register-proxy offline check**: Clean up interrupted INF writes and write directly to the validated output path (#884, thanks @monnyschouten94-arch).
+- **Dependencies**: Updated transitive Linux dependencies zbus (5.19.3 and 6.12.0) and zgvariant (2.1.0), and removed the old zbus audit exception (#930).
 
 ---
 
