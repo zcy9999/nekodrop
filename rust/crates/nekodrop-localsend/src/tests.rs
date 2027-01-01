@@ -97,13 +97,21 @@ async fn send_only_still_expires_peers_without_a_tcp_listener() {
     let (engine, mut events) = fixture();
     engine.remember(&json!({"fingerprint":"Other"}), LOCAL).unwrap();
     assert_eq!(events.try_recv().unwrap()["event"], "peer");
-    Arc::get_mut(engine.peers.lock().unwrap().get_mut("other").unwrap())
-        .unwrap().seen -= Duration::from_secs(76);
-    let server = tokio::spawn(engine.clone().run_server(None));
+    let server = tokio::spawn(engine.clone().run_with_clock(None, || {
+        std::time::Instant::now() + Duration::from_secs(76)
+    }));
     let gone = timeout(Duration::from_secs(3), events.recv()).await.unwrap().unwrap();
     assert_eq!(gone, json!({"event":"peer_gone","id":"ls:Other"}));
     engine.shutdown();
     server.await.unwrap();
+}
+
+#[tokio::test]
+async fn duplicate_send_does_not_change_discovery() {
+    let (engine, mut events) = fixture();
+    engine.sends.lock().unwrap().insert("test".into(), engine.stop.child());
+    engine.send_urls("test", "ls:missing", &[URL.into()]).await.unwrap();
+    assert!(events.try_recv().is_err());
 }
 
 #[tokio::test]

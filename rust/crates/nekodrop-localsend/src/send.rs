@@ -126,6 +126,13 @@ impl Engine {
             .strip_prefix(PEER_PREFIX)
             .unwrap_or(peer)
             .to_ascii_lowercase();
+        let cancel = self.stop.child();
+        let mut sends = self.sends.lock().unwrap_or_else(|e| e.into_inner());
+        if sends.contains_key(id) {
+            return tokio::spawn(async {});
+        }
+        sends.insert(id.into(), cancel.clone());
+        drop(sends);
         let endpoint = {
             let peers = self.peers.lock().unwrap_or_else(|e| e.into_inner());
             let found = peers.get(&key);
@@ -137,12 +144,6 @@ impl Engine {
             }
             found.filter(|p| !pinned || p.endpoint.https).map(|p| p.endpoint.clone())
         };
-        let cancel = self.stop.child();
-        let mut sends = self.sends.lock().unwrap_or_else(|e| e.into_inner());
-        if sends.contains_key(id) {
-            return tokio::spawn(async {});
-        }
-        sends.insert(id.into(), cancel.clone());
         let this = self.clone();
         let id = id.to_owned();
         let paths = paths.to_owned();
