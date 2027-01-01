@@ -1130,7 +1130,6 @@ async fn run(
     let module_file = d.core.paths().plugins.with_file_name("modules.json");
     let mut modules = load_enabled_modules(&module_file);
     let mut s = Snapshot {
-        history: Arc::new(d.core.history()),
         themes: Arc::new(d.themes()),
         system: crate::skin::system(),
         materials: crate::material::supported(),
@@ -1202,7 +1201,7 @@ async fn run(
     let mut repair: Option<tokio::task::AbortHandle> = None;
     let mut tick = tokio::time::interval(Duration::from_millis(40));
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-    let (mut dirty, mut history, mut counter) = (true, false, 0u64);
+    let (mut dirty, mut history, mut counter) = (true, true, 0u64);
     let (results, mut updates) = mpsc::unbounded_channel::<Input>();
     let mut pending: Option<updater::Release> = None;
     let mut updating = false;
@@ -1878,6 +1877,7 @@ async fn run(
                         if let Err(e) = tr.event(&d.core, &v) {
                             s.error = e
                         }
+                        s.transfer_succeeded = tr.transfer_succeeded;
                         if modules.has(Modules::XIAOMI) {
                             crate::xiaomi_share::pairing_ready(&v);
                         }
@@ -2075,11 +2075,7 @@ async fn run(
                     heartbeat = counter % 250 == 1;
                 }
                 if history {
-                    let rows = d.core.history();
-                    if !s.transfer_succeeded {
-                        s.transfer_succeeded = crate::star::new_success(&s.history, &rows);
-                    }
-                    s.history = Arc::new(rows);
+                    s.history = Arc::new(d.core.history());
                     history = false;
                     dirty = true
                 }
@@ -2439,6 +2435,7 @@ fn loopback() {
                 wait().await
             }
             assert_eq!(fs::read(folder.join("payload.bin")).unwrap(), bytes);
+            assert!(observer.lock().unwrap().transfer_succeeded);
             println!("GPUI actor: receive + explicit accept + history + 131073 bytes verified");
             let id = observer
                 .lock()

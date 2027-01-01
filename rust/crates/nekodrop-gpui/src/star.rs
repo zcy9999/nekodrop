@@ -1,15 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
 use super::*;
-use nekodrop_core::history::TransferRecord;
-
-// Compare against the pre-event history, not an empty window or a row count:
-// pruning, a failed transfer or opening another window is not a success.
-pub(super) fn new_success(before: &[TransferRecord], after: &[TransferRecord]) -> bool {
-    let done = |r: &TransferRecord| r.status == "done" && (r.is_sent() || r.is_received());
-    let known: std::collections::HashSet<_> =
-        before.iter().filter(|r| done(r)).map(|r| r.id.as_str()).collect();
-    after.iter().any(|r| done(r) && !known.contains(r.id.as_str()))
-}
 
 fn claim(dir: &std::path::Path) -> bool {
     std::fs::create_dir_all(dir).is_ok() &&
@@ -54,7 +44,7 @@ impl Ui {
         };
         let t = if self.still { 1. } else { t };
         if t < 1. { w.request_animation_frame(); }
-        let card_w = (width - 32.).min(392.);
+        let card_w = (width - 32.).min(444.);
         let top = height - if skin::layout().header == skin::HeaderPosition::Bottom { 150. } else { 110. };
         let title = L::t("star.title");
         let action = L::t("star.action");
@@ -64,13 +54,13 @@ impl Ui {
         card = from_start(card, if rtl() { width - card_w - slide_x(card_w, t) } else { slide_x(card_w, t) });
         let medal = at(16., 22., 46., 46.).rounded_full().bg(gpui::rgba(0xf6b83d24))
             .child(icon(23., 23., "\u{e735}", 23., 0xe69a12));
-        let close = click(at(card_w - 36., 6., 30., 30.).shape(Part::Chip, 7.)
+        let close = click(at(card_w - 39., 6., 30., 30.).shape(Part::Chip, 7.)
             .hover(|v| v.bg(rgb(TINT))).child(icon(15., 15., "\u{e711}", 10., SUB)),
             96522, cx, |s, _, _| s.star = Prompt::Finished).aria_label(L::t("send.close"));
-        let open = click(at(72., 44., card_w - 88., 32.).shape(Part::Button, 7.)
+        let open = click(at(72., 44., card_w - 82., 32.).shape(Part::Button, 7.)
             .hover(|v| v.bg(rgb(TINT)))
             .child(strong(txt(6., 16., card_w - 116., action.clone(), 12., TEAL)))
-            .child(icon(card_w - 102., 16., "\u{e8a7}", 12., TEAL)),
+            .child(icon(card_w - 96., 16., "\u{e8a7}", 12., TEAL)),
             96521, cx, |s, _, cx| {
                 s.star = Prompt::Finished;
                 cx.open_url(about::REPO);
@@ -83,22 +73,8 @@ impl Ui {
 
 #[cfg(test)]
 mod tests {
-    use super::{claim, new_success, slide_x, TransferRecord};
-
-    #[test]
-    fn only_new_completed_transfers_qualify() {
-        let old = TransferRecord::default();
-        assert!(!new_success(&[old.clone()], &[old.clone()]));
-        assert!(!new_success(&[old], &[]));
-        for status in ["failed", "declined", "cancelled", "sending"] {
-            let r = TransferRecord { status: status.into(), ..Default::default() };
-            assert!(!new_success(&[], &[r]));
-        }
-        for direction in ["sent", "received"] {
-            let r = TransferRecord { direction: direction.into(), ..Default::default() };
-            assert!(new_success(&[], &[r]));
-        }
-    }
+    use super::{claim, slide_x};
+    use nekodrop_core::history::TransferRecord;
 
     #[test]
     fn star_slides_in_from_left_and_only_one_window_can_claim() {

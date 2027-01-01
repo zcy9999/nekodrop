@@ -202,6 +202,9 @@ pub(super) struct Transfers {
     looking: Option<Instant>,
     pairing: XiaomiSharePairing,
     pub pulse: u64,
+    // A session latch set only on a live, completed transfer. Never infer
+    // success by diffing on-disk history: older records may have no stable ID.
+    pub transfer_succeeded: bool,
     pub batch: u64,
     last_batch: Option<Instant>,
     defaults: Option<nekodrop_core::default_target::DefaultAutoDispatch>,
@@ -1170,6 +1173,7 @@ impl Transfers {
                         self.clear_request(id);
                         return Err(error);
                     }
+                    self.transfer_succeeded = true;
                     self.pulse += 1;
                     let mut relayed = false;
                     if let Some(target) = relay {
@@ -1343,6 +1347,8 @@ impl Transfers {
                     }
                     batch.extend(core.history());
                     core.save_history(&batch).map_err(err)?;
+                    self.transfer_succeeded |= count > 0 && p.state == "sent"
+                        && msg["allFilesSent"] != false && msg["confirmed"] != false;
                 }
             }
             _ => {}
@@ -1812,6 +1818,30 @@ mod transfer_parity {
                 assert!(tr.finished() && !tr.has_air_work());
             });
         }
+    }
+
+    #[test]
+    fn prompt_waits_for_a_live_completed_transfer() {
+        for frame in [
+            json!({"event":"send","id":"tx","state":"sending"}),
+            json!({"event":"send","id":"tx","state":"declined"}),
+            json!({"event":"send","id":"tx","state":"cancelled"}),
+            json!({"event":"send","id":"tx","state":"failed"}),
+            json!({"event":"send","id":"tx","state":"sent","confirmed":false}),
+            json!({"event":"send","id":"tx","state":"done","allFilesSent":false,"sentItems":[]}),
+        ] {
+            with_airdrop(|core, tr| {
+                queue_air(tr, "tx");
+                air(core, tr, frame);
+                assert!(!tr.transfer_succeeded);
+            });
+        }
+        with_airdrop(|core, tr| {
+            queue_air(tr, "tx");
+            air(core, tr, json!({"event":"send","id":"tx","state":"done"}));
+            assert!(tr.transfer_succeeded);
+            assert!(!Transfers::default().transfer_succeeded);
+        });
     }
 
     #[test]

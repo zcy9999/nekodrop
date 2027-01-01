@@ -15,7 +15,6 @@ yanked = "warn"
 # Known on 2026-12-29. Remove an entry when its fix lands; new advisories still fail.
 ignore = [
     { id = "RUSTSEC-2026-0387", reason = "crypto-bigint 0.5 comes from p256 0.13; needs a p256 upgrade" },
-    { id = "RUSTSEC-2026-0740", reason = "zbus 6 is used on Linux only (gpui_platform_linux); fixed in 6.10.0" },
 ]
 
 [licenses]
