@@ -41,6 +41,18 @@ def prepare(source, destination):
     shutil.copy2(source / certificate, destination / certificate)
     # Apply the same production fixes to the isolated copy, not to third_party.
     subprocess.run([sys.executable, str(root / "scripts" / "patch-appleid.py"), str(destination)], check=True)
+    # Only the isolated Plus copy: provisioning and authenticated requests must
+    # agree. Fail preparation if the pinned upstream changes either header.
+    headers = crate / "src" / "anisette.rs"
+    text = headers.read_text(encoding="utf-8")
+    placeholder = '("X-Apple-I-SRL-NO", "0".into()),'
+    if text.count(placeholder) != 2:
+        raise ValueError("expected both WirDrop serial header placeholders")
+    text = text.replace(placeholder, '("X-Apple-I-SRL-NO", plus_serial::for_device(&self.device)),')
+    headers.write_text(text + "\nmod plus_serial;\n", encoding="utf-8")
+    (crate / "src" / "anisette").mkdir(exist_ok=True)
+    shutil.copy2(root / "plugins" / "apple-id-plus" / "helper" / "plus_serial.rs",
+                 crate / "src" / "anisette" / "plus_serial.rs")
     path = crate / "src" / "gsa.rs"
     text = path.read_text(encoding="utf-8")
     start = "    match next {\n        Next::Nothing => return Ok(session),"
@@ -195,12 +207,14 @@ mod plus_headers_tests {
         let mut cpd = Dictionary::new();
         cpd.insert("X-Apple-I-MD".into(), "synthetic-otp".into());
         cpd.insert("X-Mme-Device-Id".into(), "synthetic-device".into());
+        cpd.insert("X-Apple-I-SRL-NO".into(), "SYNTHETIC1".into());
         cpd.insert("password".into(), "not-a-header".into());
         cpd.insert("Authorization".into(), "not-a-header".into());
         let mut request = Dictionary::new();
         request.insert("cpd".into(), Value::Dictionary(cpd));
         let headers = gsa_anisette_headers(&request).unwrap();
-        assert_eq!(headers.len(), 2);
+        assert_eq!(headers.len(), 3);
+        assert_eq!(headers["X-Apple-I-SRL-NO"], "SYNTHETIC1");
         assert_eq!(headers["X-Apple-I-MD"], "synthetic-otp");
         assert_eq!(headers["X-Mme-Device-Id"], "synthetic-device");
     }

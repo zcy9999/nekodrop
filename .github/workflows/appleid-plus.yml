@@ -1,0 +1,26 @@
+name: Apple ID Plus
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/appleid-plus.yml'
+      - 'plugins/apple-id-plus/**'
+      - 'scripts/prepare-appleid-plus.py'
+      - 'scripts/patch-appleid.py'
+      - 'scripts/build-appleid.ps1'
+permissions:
+  contents: read
+jobs:
+  helper-tests:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare Plus from the same pinned sources as the installer
+        shell: pwsh
+        run: |
+          ./scripts/fetch-deps.ps1 -WirDropOnly
+          ./scripts/build-appleid.ps1 -Phase Prepare -Stage build/ci-apple
+      - name: Run helper unit tests without an Apple account
+        run: cargo +stable test --ignore-rust-version --manifest-path build/appleid-plus/crates/appleid/Cargo.toml
