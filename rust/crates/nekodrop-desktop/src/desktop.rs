@@ -496,6 +496,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                 native::start(app.handle(), &core, &settings).map_err(std::io::Error::other)?,
             );
             let mut transfers = transfers::Transfers::default();
+            let camera_cache = core.paths().settings.with_file_name("cameras-v1.json");
+            transfers.cameras = nekodrop_core::cameras::Catalog::load(&camera_cache);
             tauri::async_runtime::block_on(async { transfers.reconcile(&core, &settings) });
             app.manage(Desktop {
                 catalog: Mutex::default(),
@@ -539,6 +541,15 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                 loop {
                     let d = h.state::<Desktop>();
                     if d.core.settings().is_ok_and(|s| s.check_updates) {
+                        let path = camera_cache.clone();
+                        let handle = h.clone();
+                        tauri::async_runtime::spawn(async move {
+                            if let Some(names) = nekodrop_core::cameras::Catalog::refresh(&path).await {
+                                let d = handle.state::<Desktop>();
+                                d.transfers.lock().unwrap().cameras = names;
+                                let _ = d.publish(&handle);
+                            }
+                        });
                         let _ = d
                             .catalog_action(&h, "check_for_updates", &json!({"manual":false}))
                             .await;

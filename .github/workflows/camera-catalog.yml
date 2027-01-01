@@ -1,0 +1,84 @@
+name: Camera catalog
+
+on:
+  pull_request:
+    paths:
+      - 'rust/crates/nekodrop-core/src/cameras/**'
+      - '.github/workflows/camera-catalog.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'rust/crates/nekodrop-core/src/cameras/**'
+      - '.github/workflows/camera-catalog.yml'
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CATALOG: rust/crates/nekodrop-core/src/cameras
+  LIBRAW: https://raw.githubusercontent.com/LibRaw/LibRaw
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Reproduce bundled names and check the client feed
+        run: |
+          cd "$CATALOG"
+          rev=237a617d075375926ca19aeebaa0d465d0266ece
+          curl -fsS --retry 3 --max-filesize 1048576 "$LIBRAW/$rev/src/tables/cameralist.cpp" -o source.cpp
+          echo '934ad6e16b57d6caff42b75c1a9c65ca863ca3cf63eb3bb3f9cfdfe1838057a7  source.cpp' | sha256sum -c -
+          python3 generate.py source.cpp
+          git diff --exit-code -- names.txt
+          python3 generate.py source.cpp cameras-v1.json
+          python3 - <<'PY'
+          import hashlib, json, pathlib
+          feed = json.loads(pathlib.Path("cameras-v1.json").read_bytes())
+          assert feed["version"] == 1
+          assert feed["names"].encode() == pathlib.Path("names.txt").read_bytes()
+          assert feed["sha256"] == hashlib.sha256(feed["names"].encode()).hexdigest()
+          PY
+
+  sync:
+    needs: verify
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency: camera-data
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Refresh camera-data only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          rev=$(gh api 'repos/LibRaw/LibRaw/commits?path=src/tables/cameralist.cpp&per_page=1' --jq '.[0].sha')
+          [[ "$rev" =~ ^[0-9a-f]{40}$ ]]
+          src="$RUNNER_TEMP/cameralist.cpp"
+          curl -fsS --retry 3 --max-filesize 1048576 "$LIBRAW/$rev/src/tables/cameralist.cpp" -o "$src"
+          target="$RUNNER_TEMP/camera-data"
+          if git ls-remote --exit-code --heads origin refs/heads/camera-data; then
+            git fetch --no-tags origin refs/heads/camera-data
+            git worktree add --detach "$target" FETCH_HEAD
+          else
+            git worktree add --orphan -b camera-data "$target"
+          fi
+          python3 "$CATALOG/generate.py" "$src" "$target/cameras-v1.json"
+          cp "$CATALOG/LICENSE.LGPL" "$CATALOG/README.md" "$target/"
+          printf '\nLive source: %s/%s/src/tables/cameralist.cpp (SHA-256: %s)\n' \
+            "$LIBRAW" "$rev" "$(sha256sum "$src" | cut -d ' ' -f 1)" >> "$target/README.md"
+          cd "$target"
+          git add cameras-v1.json LICENSE.LGPL README.md
+          git diff --cached --quiet && exit 0
+          git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com \
+            commit -m "Refresh AirDrop camera names"
+          git push origin HEAD:refs/heads/camera-data

@@ -4,6 +4,7 @@
 pub mod airdrop_engine;
 mod worker_output;
 pub mod appleid;
+pub mod cameras;
 pub mod daemon;
 pub mod default_target;
 pub mod device_roster;

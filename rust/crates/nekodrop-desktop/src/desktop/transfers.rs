@@ -17,19 +17,6 @@ use std::{
 };
 use uuid::Uuid;
 
-// Presentation only. The camera list is sorted by its ASCII-uppercase UTF-8
-// bytes. Build the index once; lookups allocate nothing and never read a file.
-fn camera_names() -> &'static [&'static str] {
-    static NAMES: std::sync::OnceLock<Vec<&'static str>> = std::sync::OnceLock::new();
-    NAMES.get_or_init(|| include_str!("cameras/names.txt").lines().collect())
-}
-
-fn is_camera_sender(name: &str) -> bool {
-    camera_names().binary_search_by(|entry| {
-        entry.bytes().cmp(name.bytes().map(|b| b.to_ascii_uppercase()))
-    }).is_ok()
-}
-
 fn auto_accept_offer(protocol: &str, msg: &Value, mode: &str, remembered: bool) -> bool {
     let trusted = protocol == "xiaomi-lyra" && msg["trusted"] == true;
     // Public Xiaomi transfers are unauthenticated by design. Enabling
@@ -197,6 +184,7 @@ struct Incoming {
 }
 #[derive(Default)]
 pub(super) struct Transfers {
+    pub(super) cameras: nekodrop_core::cameras::Catalog,
     peers: Vec<PeerDevice>,
     // (discovery generation, durable selector, presence). No receive-policy lookup.
     links: HashMap<String, (String, String, String)>,
@@ -637,7 +625,7 @@ impl Transfers {
             // complete sender name for the icon, never for identity or trust.
             let sender = p.ask.as_ref().map(|a| a.sender.as_str())
                 .filter(|name| !name.is_empty()).unwrap_or(&p.name);
-            let camera = p.protocol == "airdrop" && is_camera_sender(sender);
+            let camera = p.protocol == "airdrop" && self.cameras.contains(sender);
             let kind=if camera {"camera"} else if model.contains("pad")||model.contains("tablet"){"tablet"}else if model.contains("book")||model.contains("laptop"){"laptop"}
                 else if model.contains("desktop")||model.contains("windows")||model.contains("imac"){"desktop"}else{"phone"};
             let mut status=match p.state.as_str(){
@@ -2062,26 +2050,6 @@ mod transfer_parity {
             assert!(!tr.has_air_work());
             assert!(tr.peers[0].ask.is_none());
         });
-    }
-
-    #[test]
-    fn camera_names_are_sorted_unique_and_match_only_complete_names() {
-        let names = super::camera_names();
-        assert!(names.windows(2).all(|pair| pair[0] < pair[1]));
-        for &name in names {
-            assert!(!name.is_empty() && name.trim() == name);
-            assert!(super::is_camera_sender(&name.to_ascii_lowercase()), "{name}");
-        }
-        for name in ["Nikon Z6III", "Canon EOS R5 Mark II", "Sony ILCE-7M4",
-            "Sony α7R V", "FUJIFILM X100VI", "Lumix S5 II", "Leica Q3",
-            "OM SYSTEM OM-1 Mark II", "Hasselblad X2D 100C", "RICOH GR IV HDF"] {
-            assert!(super::is_camera_sender(name), "{name}");
-        }
-        for name in ["", "Z8", "A7", "X100", "Nikon", "Nikon Z", "Ricoh GR IV Studio",
-            "My Canon EOS R5", "Canon EOS R5 ", "Apple iPhone 13", "Sony Xperia 1 IV",
-            "Samsung Galaxy S23 Ultra", "Google Pixel 8 Pro", "LAPTOP-NEKODROP"] {
-            assert!(!super::is_camera_sender(name), "{name}");
-        }
     }
 
     #[test]

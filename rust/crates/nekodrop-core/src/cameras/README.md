@@ -29,3 +29,21 @@ Review the resulting diff for phones, generic names and ambiguous aliases.
 Edit EXTRA in the generator for additional confirmed names. Keep the
 generated file in the same commit. The desktop and GPUI tests check ordering,
 full-name matching, false positives, and incoming AirDrop requests.
+
+## Live feed
+
+Camera catalog CI reproduces the embedded list on pull requests. On main
+and weekly, it also generates cameras-v1.json from the current LibRaw table
+plus the bundled list. Only the camera-data branch receives that feed.
+The source revision and digest are recorded there. A changed parser or
+large upstream removal requires review. Update both validators when
+adding a new brand or character outside the v1 format.
+
+When automatic update checks are enabled, both desktop frontends check
+the fixed GitHub raw URL in the background (first opportunity 60 seconds
+after startup, then every six hours, with a 24-hour successful cache).
+No discovery data or device names are sent. The client checks size, format,
+SHA-256, known makes, mobile exclusions and ordering before replacing the
+local cache. HTTPS authenticates the endpoint; the checksum detects corruption.
+A failed refresh keeps the last good index. No restart or release is required
+for new names on clients that already include this reader.

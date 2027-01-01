@@ -1111,6 +1111,8 @@ async fn run(
     });
 
     let mut tr = transfers::Transfers::default();
+    let camera_cache = d.core.paths().settings.with_file_name("cameras-v1.json");
+    tr.cameras = nekodrop_core::cameras::Catalog::load(&camera_cache);
     let mut race = race::Bridge::default();
     let (race_tx,mut race_rx)=mpsc::unbounded_channel();
     let mut identity_dir=nekodrop_core::appleid::AppleIdentity::default_out_dir();
@@ -1216,6 +1218,7 @@ async fn run(
     access.init(&d,&mut s.mcp);
     let mut mcp_io = tokio::task::JoinSet::<mcp::Pending>::new();
     enum Input {
+        Cameras(nekodrop_core::cameras::Catalog),
         Identity(bool,bool,bool),
         Updated(String, Option<updater::Release>),
         Progress(updater::DownloadProgress),
@@ -1282,7 +1285,18 @@ async fn run(
                  Some(msg)=race_rx.recv()=>Input::Command(Some(Action::Race(msg))),
                  Some(event)=identity_rx.recv()=>event,
                  Some(event)=updates.recv()=>event,
-                 _=timer.tick()=>{if !settings.check_updates||updating||pending.is_some(){continue} Input::Command(Some(Action::BackgroundCheck))},
+                 _=timer.tick()=>{
+                     if !settings.check_updates || updating { continue }
+                     let tx = results.clone();
+                     let path = camera_cache.clone();
+                     requests.spawn(async move {
+                         if let Some(names) = nekodrop_core::cameras::Catalog::refresh(&path).await {
+                             let _ = tx.send(Input::Cameras(names));
+                         }
+                     });
+                     if pending.is_some() { continue }
+                     Input::Command(Some(Action::BackgroundCheck))
+                 },
                  ev=events.recv()=>Input::Frame(ev),
                  _=tick.tick()=>Input::Tick,
         Some(sig)=radio.events.recv()=>Input::Radio(sig),
@@ -1298,6 +1312,10 @@ async fn run(
         }
         let mut heartbeat = false;
         match input {
+            Input::Cameras(names) => {
+                tr.cameras = names;
+                dirty = true;
+            }
             Input::Identity(automatic,changed,pending)=>{
                 identity_dir=nekodrop_core::appleid::AppleIdentity::default_out_dir();
                 let now=std::time::Instant::now();
