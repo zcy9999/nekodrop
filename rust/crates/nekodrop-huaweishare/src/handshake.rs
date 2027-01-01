@@ -197,8 +197,8 @@ fn parse_offer(fields: &[(usize, &[u8])], desktop_sender: bool) -> io::Result<Of
     let count = if valid(count) {
         count
     } else {
-        // Some folder offers report zero in field 3 (#828). Only accept a
-        // corroborated replacement; DFile still has to match count AND bytes.
+        // Some folder offers report zero in field 3 (#828). DFile still
+        // has to match both the proposed file count and the total bytes.
         let repeated = number(6);
         let grouped = field(fields, 7).and_then(grouped_count);
         let unique = [3, 4, 6, 7].iter().all(|tag| {
@@ -206,6 +206,12 @@ fn parse_offer(fields: &[(usize, &[u8])], desktop_sender: bool) -> io::Result<Of
         });
         match (repeated, grouped) {
             (Some(n), Some(sum)) if count == 0 && unique && valid(n) && n == sum => n,
+            // Mate 70 RS reports one top-level item in field 7 for a folder
+            // with multiple files in field 6. Restrict this exception to the
+            // seven-field mobile offer; do not generalize other disagreements.
+            (Some(n), Some(1))
+                if count == 0 && !desktop_sender && n > 1 && valid(n)
+                    && fields.len() == 7 && (1..=7).all(|tag| field(fields, tag).is_some()) => n,
             _ => {
                 let tags: Vec<_> = fields.iter().map(|(t, _)| *t).collect();
                 return Err(bad(format!(
@@ -353,7 +359,39 @@ mod tests {
     use super::*;
 
     #[test]
-    fn zero_count_requires_matching_secondary_counts() {
+    fn single_folder_offer_uses_bounded_file_count_not_group_count() {
+        let fields: &[(usize, &[u8])] = &[
+            (2, b"private-device"), (3, b"0"), (4, b"21448782840"), (5, b"0"),
+            (6, b"3"), (7, br#"{"private-group":1}"#), (1, b"3"),
+        ];
+        let raw: Vec<_> = fields.iter().flat_map(|(t, v)| tlv(*t, v)).collect();
+        let parsed = tlvs(&raw).unwrap();
+        let offer = parse_offer(&parsed, false).unwrap();
+        assert_eq!((offer.count, offer.total), (3, 21_448_782_840));
+        assert!(parse_offer(&parsed, true).is_err());
+        for tag in 1..=7 {
+            let mut changed = fields.to_vec();
+            changed.retain(|f| f.0 != tag);
+            assert!(parse_offer(&changed, false).is_err());
+            changed.push((8, b"1"));
+            assert!(parse_offer(&changed, false).is_err());
+            let mut duplicate = fields.to_vec();
+            duplicate.push((tag, b"1"));
+            assert!(parse_offer(&duplicate, false).is_err());
+        }
+        let invalid: &[(usize, &[u8])] = &[
+            (3, b"65536"), (6, b"0"), (6, b"65536"), (7, br#"{"private-group":2}"#),
+        ];
+        for &(tag, value) in invalid {
+            let mut changed = fields.to_vec();
+            changed.iter_mut().find(|f| f.0 == tag).unwrap().1 = value;
+            let error = parse_offer(&changed, false).unwrap_err().to_string();
+            assert!(!error.contains("private"));
+        }
+    }
+
+    #[test]
+    fn zero_count_requires_matching_secondary_counts_for_other_offers() {
         // Use the reported field order, with synthetic file metadata.
         let fields: &[(usize, &[u8])] = &[
             (2, b"private-device"), (3, b"0"), (4, b"15"), (5, b"0"),
