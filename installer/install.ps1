@@ -423,6 +423,26 @@ function Test-NekoDropFirewallProgram([string]$program, [string]$installDir) {
   return $false
 }
 
+# A group query can return a rule that disappeared before removal (#923).
+# Only tolerate that exact provider error, and verify the postcondition.
+function Clear-NekoDropFirewallGroup([string]$group, $rules, [scriptblock]$remove, [scriptblock]$readBack) {
+  $verify = $false
+  foreach ($rule in $rules) {
+    if ($rule.Group -ne $group) { continue }
+    try {
+      & $remove $rule
+    } catch {
+      if ($_.FullyQualifiedErrorId -ne 'Windows System Error 2,Remove-NetFirewallRule' -or
+          $_.CategoryInfo.Category -ne 'ObjectNotFound') { throw }
+      $verify = $true
+    }
+  }
+  if ($verify) {
+    $left = @(& $readBack | Where-Object { $_.Group -eq $group })
+    if ($left.Count) { throw "Firewall cleanup incomplete: $($left.Count) rule(s) remain in $group" }
+  }
+}
+
 function Select-BlockingNekoDropFirewallRules($rules, [string]$installDir) {
   $hit = @()
   foreach ($r in @($rules)) {
@@ -1410,6 +1430,34 @@ if ($SelfTest) {
     if (-not (Ascii ($WifiKinds[$k] -join ' '))) { $fail += "kind $k text is not ASCII" }
   }
 
+  # Offline only: exercise a disappearing rule without calling NetSecurity.
+  $fwSamples = @(
+    [pscustomobject]@{Group='test'; Name='gone'},
+    [pscustomobject]@{Group='other'; Name='unrelated'},
+    [pscustomobject]@{Group='test'; Name='next'}
+  )
+  $removed = [Collections.Generic.List[string]]::new()
+  $mockRemove = {
+    param($rule)
+    $removed.Add($rule.Name)
+    if ($rule.Name -eq 'gone') {
+      throw [System.Management.Automation.ErrorRecord]::new(
+        [IO.FileNotFoundException]::new(), 'Windows System Error 2,Remove-NetFirewallRule',
+        [System.Management.Automation.ErrorCategory]::ObjectNotFound, $rule)
+    }
+  }
+  Clear-NekoDropFirewallGroup 'test' $fwSamples $mockRemove { $fwSamples[1] }
+  if (($removed -join ',') -ne 'gone,next') { $fail += 'stale rule prevented scoped cleanup' }
+  foreach ($case in 'denied','remaining','read failure') {
+    $rejected = $false
+    try {
+      if ($case -eq 'denied') { Clear-NekoDropFirewallGroup 'test' $fwSamples { throw 'denied' } { } }
+      if ($case -eq 'remaining') { Clear-NekoDropFirewallGroup 'test' $fwSamples $mockRemove { $fwSamples[0] } }
+      if ($case -eq 'read failure') { Clear-NekoDropFirewallGroup 'test' $fwSamples $mockRemove { throw 'read failure' } }
+    } catch { $rejected = $true }
+    if (-not $rejected) { $fail += "firewall cleanup ignored $case" }
+  }
+
   # Stale Windows Firewall Block rules targeting nekodrop executables (#277).
   $fwTarget = 'C:\Program Files\nekodrop'
   if (-not (Test-NekoDropFirewallProgram 'C:\Program Files\nekodrop\python\python.exe' $fwTarget)) { $fail += 'exact python.exe path not matched' }
@@ -2289,7 +2337,14 @@ if ($lanShareOnly) {
   }
 }
 Step 'firewall: AirDrop (link-local), OPPO Share, LocalSend, Quick Share, Huawei and Xiaomi Share (local subnet)' {
-  Get-NetFirewallRule -Group $FirewallGroup -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+  $previousRules = @(Get-NetFirewallRule -Group $FirewallGroup -ErrorAction SilentlyContinue)
+  Clear-NekoDropFirewallGroup $FirewallGroup $previousRules {
+    param($rule)
+    Remove-NetFirewallRule -InputObject $rule -ErrorAction Stop
+  } {
+    # Query without a group filter: an empty group must not itself raise NotFound.
+    Get-NetFirewallRule -All -ErrorAction Stop
+  }
   # Remove explicit Block rules for nekodrop's executables (commonly left behind
   # when a user clicks Cancel on a Windows Firewall prompt for python.exe; Block
   # always overrides Allow and breaks IPv6 mDNS loopback discovery, #277).
