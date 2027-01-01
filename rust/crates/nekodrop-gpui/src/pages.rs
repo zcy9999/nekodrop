@@ -219,6 +219,7 @@ fn language_name(code: &str) -> &str {
         "ru" => "Русский",
         "uk" => "Українська",
         "th" => "ไทย",
+        "ar" => "العربية",
         other => other,
     }
 }
@@ -417,6 +418,7 @@ impl Ui {
             row = row.child(
                 at(34., 0., (strip_x-40.).max(0.), h-2.)
                     .flex()
+                    .when(rtl(), |d| d.flex_row_reverse())
                     .items_center()
                     .overflow_hidden()
                     .child(label(r.peer.clone(), 12., INK).font_weight(FontWeight::MEDIUM).max_w(px(108.)).truncate().flex_none())
@@ -549,7 +551,7 @@ impl Ui {
                     }
                 },
             ))
-            .child(at(48., top_inset + 12., 460., 32.).flex().items_center()
+            .child(at(48., top_inset + 12., 460., 32.).flex().when(rtl(), |d| d.flex_row_reverse()).items_center()
                 .child(strong(label(L::t("hist.heading"), 20., INK))));
         d=d.child(panel(16.,bar,total,32.,8.,CARD))
             .child(at(x,bar+4.,width,24.).shape(Part::Chip, 6.).bg(rgb(TINT)))

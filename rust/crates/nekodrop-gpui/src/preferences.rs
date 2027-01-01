@@ -633,7 +633,7 @@ impl Ui {
                     canvas(
                         |_, _, _| (),
                         move |b, _, w, _| {
-                            let pt = |x: f32, y: f32| b.origin + point(px(x), px(y));
+                            let pt = |x: f32, y: f32| b.origin + point(px(logical_x(x, 520.)), px(y));
                             let arrow = |a: Point<Pixels>,
                                          end: Point<Pixels>,
                                          work: bool,
@@ -641,6 +641,7 @@ impl Ui {
                                          w: &mut Window| {
                                 let color = if work { rgb(c) } else { rgb(SUB) };
                                 let dx = (end.x - a.x) * 0.5;
+                                let direction = if end.x < a.x { -1. } else { 1. };
                                 let mut path =
                                     PathBuilder::stroke(px(if work { 2. } else { 1.5 }));
                                 if !work {
@@ -648,7 +649,7 @@ impl Ui {
                                 }
                                 path.move_to(a);
                                 path.cubic_bezier_to(
-                                    point(end.x - px(6.), end.y),
+                                    point(end.x - px(6. * direction), end.y),
                                     point(a.x + dx, a.y),
                                     point(end.x - dx, end.y),
                                 );
@@ -657,8 +658,8 @@ impl Ui {
                                 }
                                 let mut head = PathBuilder::fill();
                                 head.move_to(end);
-                                head.line_to(point(end.x - px(7.), end.y - px(4.)));
-                                head.line_to(point(end.x - px(7.), end.y + px(4.)));
+                                head.line_to(point(end.x - px(7. * direction), end.y - px(4.)));
+                                head.line_to(point(end.x - px(7. * direction), end.y + px(4.)));
                                 head.close();
                                 if let Ok(shape) = head.build() {
                                     w.paint_path(shape, color);
@@ -807,7 +808,7 @@ impl Ui {
         }).aria_label(if draft.from.is_some() {
             format!("{} · {}", L::t("relay.from"), ft)
         } else { ft }).aria_expanded(open_from));
-        list = list.child(center(251., py + 15., 24., "→", 12., SUB));
+        list = list.child(center(251., py + 15., 24., if rtl() { "←" } else { "→" }, 12., SUB));
         list = list.child(panel(266., py, 205., 30., 6., if open_to { TINT } else { PANEL }));
         list = list.child(txt(276., py + 15., 168., tt.clone(), 12., tc));
         list = list.child(icon(455., py + 15., "\u{e70d}", 9., SUB));

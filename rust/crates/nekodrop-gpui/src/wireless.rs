@@ -105,9 +105,7 @@ fn wrap(cx: &App, text: &str, width: f32, size: f32) -> Vec<String> {
     if lines.is_empty() { vec![String::new()] } else { lines }
 }
 fn para(x: f32, y: f32, w: f32, lines: Vec<String>, size: f32, color: u32) -> Div {
-    div()
-        .absolute()
-        .left(px(x))
+    from_start(div().absolute(), x)
         .top(px(y))
         .w(px(w))
         .flex()

@@ -206,7 +206,7 @@ jobs:
       - name: Render the GPUI font picker in light and dark mode
         shell: pwsh
         run: |
-          foreach ($mode in 'fonts','fonts-dark') {
+          foreach ($mode in 'fonts','fonts-dark','arabic-home','arabic-settings','arabic-wifi') {
             powershell.exe -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File ./scripts/test-windows-accessibility.ps1 -Exe ./rust/target/release/nekodrop-gpui.exe -Mode $mode -CaptureDir build/font-picker
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }

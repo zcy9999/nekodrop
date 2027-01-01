@@ -221,13 +221,13 @@ impl Ui {
         })
         .aria_label(spoken)
         .accessibility_id(format!("peer-{i}"))
-        .on_mouse_down(MouseButton::Right,cx.listener(move|s,e:&MouseDownEvent,_,cx|{
+        .on_mouse_down(MouseButton::Right,cx.listener(move|s,e:&MouseDownEvent,w,cx|{
             if let Some(group)=&menu_group {
                 s.edit_group(group,cx);
                 cx.stop_propagation();
                 cx.notify()
             } else if available {
-                s.plugin_peer=Some((protocol.clone(),menu_id.clone(),e.position.x.into(),e.position.y.into()));
+                s.plugin_peer=Some((protocol.clone(),menu_id.clone(),logical_x(e.position.x.into(), w.viewport_size().width.into()),e.position.y.into()));
                 cx.stop_propagation();
                 cx.notify()
             }

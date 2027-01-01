@@ -45,8 +45,27 @@ const TEAL: u32 = 0x0f766e;
 const TINT: u32 = 0xe3eeee;
 const GREEN: u32 = 0x008000;
 const RED: u32 = 0xc42b1c;
+// All absolute UI coordinates are distances from the leading edge. Keep
+// native pixels, bitmap contents and the text itself in their original order.
+fn rtl() -> bool { L::code() == "ar" }
+fn from_start(view: Div, x: f32) -> Div {
+    if rtl() { view.right(px(x)) } else { view.left(px(x)) }
+}
+fn logical_x(physical: f32, width: f32) -> f32 {
+    if rtl() { width - physical } else { physical }
+}
+// DirectWrite uses an LTR paragraph by default. Isolate each mixed Arabic
+// line only at paint time; filenames, clipboard values and IDs stay unchanged.
+fn display_line(text: SharedString) -> SharedString {
+    if rtl() && text.chars().any(|c| matches!(c, '\u{0600}'..='\u{06ff}')) {
+        text.split('\n').map(|line| format!("\u{2067}{line}\u{2069}"))
+            .collect::<Vec<_>>().join("\n").into()
+    } else {
+        text
+    }
+}
 fn at(x: f32, y: f32, w: f32, h: f32) -> Div {
-    div().absolute().left(px(x)).top(px(y)).w(px(w)).h(px(h))
+    from_start(div().absolute(), x).top(px(y)).w(px(w)).h(px(h))
 }
 fn panel(x: f32, y: f32, w: f32, h: f32, r: f32, c: u32) -> Div {
     let surface=w>=200. && h>=40. && r>=8. && matches!(c,CARD|PANEL);
@@ -73,7 +92,7 @@ fn label(t: impl Into<SharedString>, sz: f32, c: u32) -> Div {
         gpui::Text::new_inaccessible(t)
     } else {
         let index = LABEL_INDEX.with(|n| { let i=n.get(); n.set(i+1); i });
-        gpui::Text::new(("caption",index).into(), t)
+        gpui::Text::new(("caption",index).into(), display_line(t))
     };
     let sz = sz * parts::text_scale();
     div()
@@ -81,11 +100,13 @@ fn label(t: impl Into<SharedString>, sz: f32, c: u32) -> Div {
         .line_height(px(sz + 5.))
         .text_color(rgb(c))
         .whitespace_nowrap()
+        .when(rtl(), |d| d.text_right())
         .child(text)
 }
 fn txt(x: f32, y: f32, w: f32, t: impl Into<SharedString>, sz: f32, c: u32) -> Div {
     at(x, y - 10., w, 20.)
         .flex()
+        .when(rtl(), |d| d.flex_row_reverse())
         .items_center()
         .overflow_hidden()
         .child(label(t, sz, c).min_w_0().truncate())
@@ -94,6 +115,7 @@ fn center(x: f32, y: f32, w: f32, t: impl Into<SharedString>, sz: f32, c: u32) -
     txt(x - w / 2., y, w, t, sz, c).justify_center()
 }
 fn icon(x: f32, y: f32, t: &'static str, sz: f32, c: u32) -> Div {
+    let t = if rtl() && t == "\u{e72b}" { "\u{e72a}" } else { t };
     // Keep the icon's em box and line box concentric; do not crop larger
     // animated glyphs to a fixed 20px text row.
     if let Some(art) = parts::icon_art(t, x, y, sz, c) {

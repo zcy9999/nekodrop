@@ -30,6 +30,13 @@ impl Edit {
             marked: None,
         }
     }
+    // Use the first strong letter for single-line editing. A Latin filename,
+    // numeric address or masked password still advances left to right.
+    fn rtl_line(&self) -> bool {
+        rtl() && !self.secret && self.multiline.is_none() &&
+            self.text.chars().find(|c| c.is_alphabetic())
+                .is_some_and(|c| matches!(c, '\u{0600}'..='\u{06ff}'))
+    }
     fn bytes(&self, range: Range<usize>) -> Range<usize> {
         let pos = |target| {
             let mut u = 0;
@@ -159,10 +166,10 @@ impl Ui {
                         edit.replace(None, "");
                     }
                     (_, "left" | "right" | "home" | "end") => {
-                        let p = match key {
-                            "home" => 0,
-                            "end" => end,
-                            "left" => edit.selection.start.saturating_sub(
+                        let p = match (key, edit.rtl_line()) {
+                            ("home", _) => 0,
+                            ("end", _) => end,
+                            ("left", false) | ("right", true) => edit.selection.start.saturating_sub(
                                 edit.text[..selected.start]
                                     .chars()
                                     .next_back()
@@ -186,6 +193,7 @@ impl Ui {
             .child(
                 at(12., 0., w - 22., h - 2.)
                     .flex()
+                    .when(rtl(), |d| d.flex_row_reverse())
                     .items_center()
                     .overflow_hidden()
                     .child(
@@ -374,12 +382,14 @@ impl Render for Edit {
             .flex()
             .items_center()
             .overflow_hidden()
+            .when(self.rtl_line(), |d| d.flex_row_reverse())
+            .when(rtl() && !self.rtl_line() && self.multiline.is_none(), |d| d.justify_end())
             .when(!self.search_header, |d| d.px(px(12.))
                 .border_1()
                 .border_color(rgb(if active { TEAL } else { 0xcecece }))
                 .bg(rgb(BG))
                 .shape(Part::Input, 7.))
-            .when(self.search_header, |d| d.pl(px(36.)).pr(px(6.))
+            .when(self.search_header, |d| d.pl(px(if rtl() { 6. } else { 36. })).pr(px(if rtl() { 36. } else { 6. }))
                 .child(icon(19., 20., "\u{e721}", 13., if active { TEAL } else { SUB })))
             .track_focus(&focus)
             .cursor_text()
@@ -446,10 +456,10 @@ impl Render for Edit {
                         edit.replace(None, "");
                     }
                     (_, "left" | "right" | "home" | "end") => {
-                        let p = match key {
-                            "home" => 0,
-                            "end" => end,
-                            "left" => edit.selection.start.saturating_sub(
+                        let p = match (key, edit.rtl_line()) {
+                            ("home", _) => 0,
+                            ("end", _) => end,
+                            ("left", false) | ("right", true) => edit.selection.start.saturating_sub(
                                 edit.text[..selected.start]
                                     .chars()
                                     .next_back()
@@ -488,7 +498,7 @@ impl Render for Edit {
         } else {
             base.when(display.is_empty() && self.hint.is_some() && !active, |d|d.child(label(self.hint.unwrap_or(""),13.,SUB)))
             .when(self.search_header && active && display.is_empty(), |d| {
-                d.child(at(38., 0., 180., 40.).flex().items_center().child(label(self.hint.unwrap_or(""), 13., SUB)))
+                d.child(at(38., 0., 180., 40.).flex().when(rtl(), |d| d.flex_row_reverse()).items_center().child(label(self.hint.unwrap_or(""), 13., SUB)))
             })
             .child(label(display[..left].to_owned(), 13., INK).flex_none())
             .when(left != right, |d| {

@@ -107,7 +107,7 @@ impl Ui {
         )
     }
     fn update_radius(&mut self, x: f32, origin: f32, cx: &mut Context<Self>) {
-        let value = ((x - origin) / 8.).round().clamp(0., 20.) as u8;
+        let value = (logical_x(x - origin, 160.) / 8.).round().clamp(0., 20.) as u8;
         self.prefs.general.radius = Some(Some(value));
         cx.notify();
     }

@@ -16,10 +16,10 @@ public static class L
     static readonly Dictionary<string, string> Cultures = new(StringComparer.Ordinal)
     {
         ["en"] = "en-US", ["zh"] = "zh-CN", ["zh-Hant"] = "zh-TW", ["fr"] = "fr-FR",
-        ["es"] = "es-ES", ["ko"] = "ko-KR", ["ja"] = "ja-JP", ["ru"] = "ru-RU", ["uk"] = "uk-UA",
+        ["es"] = "es-ES", ["ko"] = "ko-KR", ["ja"] = "ja-JP", ["ru"] = "ru-RU", ["uk"] = "uk-UA", ["ar"] = "ar-SA",
     };
 
-    static readonly Dictionary<string, Lazy<Dictionary<string, string>>> Packs = new[] { "zh-Hant", "fr", "es", "ko", "ja", "ru", "uk" }
+    static readonly Dictionary<string, Lazy<Dictionary<string, string>>> Packs = new[] { "zh-Hant", "fr", "es", "ko", "ja", "ru", "uk", "ar" }
         .ToDictionary(code => code, code => new Lazy<Dictionary<string, string>>(() => Load(code)), StringComparer.Ordinal);
 
     public static string Code { get; private set; } = Detect("auto", CultureInfo.CurrentUICulture.Name);
@@ -32,7 +32,7 @@ public static class L
         return parts[0] switch
         {
             "zh" => parts.Any(part => part is "hant" or "tw" or "hk" or "mo") ? "zh-Hant" : "zh",
-            "fr" => "fr", "es" => "es", "ko" => "ko", "ja" => "ja", "ru" => "ru", "uk" => "uk", _ => "en",
+            "fr" => "fr", "es" => "es", "ko" => "ko", "ja" => "ja", "ru" => "ru", "uk" => "uk", "ar" => "ar", _ => "en",
         };
     }
 

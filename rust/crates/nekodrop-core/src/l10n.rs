@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-//! 10-language localization (`zh`, `zh-Hant`, `en`, `fr`, `es`, `ko`, `ja`, `ru`, `uk`, `th`)
+//! 11-language localization (`zh`, `zh-Hant`, `en`, `fr`, `es`, `ko`, `ja`, `ru`, `uk`, `th`, `ar`)
 //! and Crowdin `en.json` source export, mirroring `app/NekoDrop.Core/Localization/L10n.cs`.
 
 use crate::l10n_strings::STRINGS;
@@ -22,6 +22,7 @@ pub const SUPPORTED_LOCALES: &[(&str, &str)] = &[
     ("ru", "ru-RU"),
     ("uk", "uk-UA"),
     ("th", "th-TH"),
+    ("ar", "ar-SA"),
 ];
 
 const PACK_EN: &str = include_str!("../../../../app/client/Locales/en.json");
@@ -32,6 +33,7 @@ const PACK_KO: &str = include_str!("../../../../app/client/Locales/ko.json");
 const PACK_JA: &str = include_str!("../../../../app/client/Locales/ja.json");
 const PACK_RU: &str = include_str!("../../../../app/client/Locales/ru.json");
 const PACK_UK: &str = include_str!("../../../../app/client/Locales/uk.json");
+const PACK_AR: &str = include_str!("../../../../app/client/Locales/ar.json");
 const PACK_TH: &str = include_str!("../../../../app/client/Locales/th.json");
 
 fn embedded_pack_json(code: &str) -> Option<&'static str> {
@@ -44,6 +46,7 @@ fn embedded_pack_json(code: &str) -> Option<&'static str> {
         "ru" => Some(PACK_RU),
         "uk" => Some(PACK_UK),
         "th" => Some(PACK_TH),
+        "ar" => Some(PACK_AR),
         _ => None,
     }
 }
@@ -52,7 +55,7 @@ fn packs() -> &'static HashMap<&'static str, HashMap<String, String>> {
     static PACKS: OnceLock<HashMap<&'static str, HashMap<String, String>>> = OnceLock::new();
     PACKS.get_or_init(|| {
         let mut map = HashMap::new();
-        for code in ["zh-Hant", "fr", "es", "ko", "ja", "ru", "uk", "th"] {
+        for code in ["zh-Hant", "fr", "es", "ko", "ja", "ru", "uk", "th", "ar"] {
             if let Some(raw) = embedded_pack_json(code) {
                 let mut parsed: HashMap<String, String> = serde_json::from_str(raw).unwrap_or_default();
                 if code == "th" {
@@ -95,6 +98,7 @@ fn system_ui_locale() -> String {
     let lang_id = unsafe { GetUserDefaultUILanguage() };
     let primary = lang_id & 0x3FF;
     let sub = (lang_id >> 10) & 0x3F;
+    if primary == 0x01 { return "ar".to_string(); }
     if primary == 0x04 {
         return match sub {
             0x01 | 0x03 | 0x05 => "zh-Hant".to_string(),
@@ -144,6 +148,7 @@ impl L {
             "ru" => "ru",
             "uk" => "uk",
             "th" => "th",
+            "ar" => "ar",
             _ => "en",
         }
     }
@@ -248,7 +253,7 @@ impl L {
         Ok(english.len())
     }
 
-    /// Validates all 10 locales, placeholder parity, and `app/client/Locales/en.json` parity.
+    /// Validates all 11 locales, placeholder parity, and `app/client/Locales/en.json` parity.
     pub fn self_test() -> Result<(usize, usize), Vec<String>> {
         static PH_RE: OnceLock<Regex> = OnceLock::new();
         let ph_re = PH_RE.get_or_init(|| {
@@ -288,7 +293,7 @@ impl L {
 
         let all_packs = packs();
         let all_strings = strings_map();
-        for &code in &["zh-Hant", "fr", "es", "ko", "ja", "ru", "uk", "th"] {
+        for &code in &["zh-Hant", "fr", "es", "ko", "ja", "ru", "uk", "th", "ar"] {
             if Self::detect(code, "de-DE") != code {
                 failures.push(format!("explicit locale {code} was not applied"));
             }
@@ -354,12 +359,17 @@ mod tests {
 
     #[test]
     fn l10n_self_test_and_formatting() {
-        let (langs, count) = L::self_test().expect("all 10 locales valid");
-        assert_eq!(langs, 10);
+        let (langs, count) = L::self_test().expect("all 11 locales valid");
+        assert_eq!(langs, 11);
+        assert_eq!(L::t_for("ar", "set.searchFonts"), "البحث عن الخطوط");
+        assert_eq!(L::detect("ar", "en-US"), "ar");
+        assert_eq!(L::detect("auto", "ar_EG"), "ar");
+        assert_eq!(L::detect("auto", "ar-SA"), "ar");
+        assert_eq!(L::detect("en", "ar-AE"), "en");
         assert_eq!(count, 1118);
         assert_eq!(L::t_for("zh", "set.searchFonts"), "搜索字体");
         assert_eq!(L::t_for("en", "set.noFonts"), "No matching fonts");
-        for lang in ["zh", "en", "zh-Hant", "ja", "ko", "es", "fr", "ru", "uk", "th"] {
+        for lang in ["zh", "en", "zh-Hant", "ja", "ko", "es", "fr", "ru", "uk", "th", "ar"] {
             assert!(L::t_for(lang, "wifi.unsupported.wapi").contains("WAPI-PSK"));
             assert!(L::t_for(lang, "wifi.unsupported.wapi").contains("WAPI-CERT"));
             assert!(L::t_for(lang, "wifi.unsupported.enterprise").contains("802.1X"));

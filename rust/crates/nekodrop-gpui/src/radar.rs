@@ -1260,7 +1260,7 @@ impl Ui {
         let stage=stage.child(self.stage(width-2.*side-inset,h-inset,win,cx));
         let recent:Vec<_>=self.records.iter().filter(|r|r.sent==(self.tab==1)).take(3).collect();
         let mut nearby_block = at(0., nearby_y, width, nearby_h)
-            .child(at(side,0.,180.,stage_top).flex().items_center().gap(px(7.))
+            .child(at(side,0.,180.,stage_top).flex().when(rtl(), |d| d.flex_row_reverse()).items_center().gap(px(7.))
                 .child(label(L::t("main.nearby"),14.,INK).font_weight(FontWeight::MEDIUM))
                 .when(n>0,|v|v.child(numeric(label(n.to_string(),12.,SUB)))));
         let views: &[usize] = if self.demo || self.live.is_none() {
@@ -1481,7 +1481,7 @@ impl Ui {
         }
         for (i, r) in recent.into_iter().enumerate() {
             let shift=(tab_w*self.tab as f32-x)*0.12;
-            body = body.child(self.row(r, i, rows_y+56.*i as f32, width - 2.*side, false, cx).left(px(side+shift)))
+            body = body.child(from_start(self.row(r, i, rows_y+56.*i as f32, width - 2.*side, false, cx), side+shift))
         }
         // Run to the window edge so rows scroll out under it. The space below
         // the last section belongs to the content (see main_content_height).

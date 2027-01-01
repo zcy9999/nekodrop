@@ -105,6 +105,7 @@ const LANGUAGES: readonly (readonly [string, string])[] = [
   ['ru', 'Русский'],
   ['uk', 'Українська'],
   ['th', 'ไทย'],
+  ['ar', 'العربية'],
 ];
 
 const STORE_CATEGORIES = ['all', 'ui', 'protocol', 'account', 'integration', 'tool'] as const;
