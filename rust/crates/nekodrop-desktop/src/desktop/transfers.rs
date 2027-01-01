@@ -17,6 +17,19 @@ use std::{
 };
 use uuid::Uuid;
 
+// Presentation only. The camera list is sorted by its ASCII-uppercase UTF-8
+// bytes. Build the index once; lookups allocate nothing and never read a file.
+fn camera_names() -> &'static [&'static str] {
+    static NAMES: std::sync::OnceLock<Vec<&'static str>> = std::sync::OnceLock::new();
+    NAMES.get_or_init(|| include_str!("cameras/names.txt").lines().collect())
+}
+
+fn is_camera_sender(name: &str) -> bool {
+    camera_names().binary_search_by(|entry| {
+        entry.bytes().cmp(name.bytes().map(|b| b.to_ascii_uppercase()))
+    }).is_ok()
+}
+
 fn auto_accept_offer(protocol: &str, msg: &Value, mode: &str, remembered: bool) -> bool {
     let trusted = protocol == "xiaomi-lyra" && msg["trusted"] == true;
     // Public Xiaomi transfers are unauthenticated by design. Enabling
@@ -620,17 +633,11 @@ impl Transfers {
                     "receiving":info.receiving,"receiveProgressKnown":info.total>0,"totalBytes":info.total}))
             });
             let model=p.model.to_lowercase();
-            // Display only: an AirDrop camera can report a MacBook compatibility model.
-            // GRKit falls back to "RICOH GR" when it cannot read the camera name.
+            // AirDrop cameras can report a MacBook compatibility model. Use the
+            // complete sender name for the icon, never for identity or trust.
             let sender = p.ask.as_ref().map(|a| a.sender.as_str())
                 .filter(|name| !name.is_empty()).unwrap_or(&p.name);
-            let camera = p.protocol == "airdrop" && matches!(sender,
-                "Nikon ZR" | "Nikon Zf" | "Nikon Z8" | "Nikon Z9"
-                | "RICOH GR"
-                | "RICOH GR III" | "Ricoh GR III" | "GR III"
-                | "RICOH GR IIIx" | "Ricoh GR IIIx" | "GR IIIx"
-                | "RICOH GR IV" | "Ricoh GR IV" | "GR IV"
-            );
+            let camera = p.protocol == "airdrop" && is_camera_sender(sender);
             let kind=if camera {"camera"} else if model.contains("pad")||model.contains("tablet"){"tablet"}else if model.contains("book")||model.contains("laptop"){"laptop"}
                 else if model.contains("desktop")||model.contains("windows")||model.contains("imac"){"desktop"}else{"phone"};
             let mut status=match p.state.as_str(){
@@ -2058,6 +2065,26 @@ mod transfer_parity {
     }
 
     #[test]
+    fn camera_names_are_sorted_unique_and_match_only_complete_names() {
+        let names = super::camera_names();
+        assert!(names.windows(2).all(|pair| pair[0] < pair[1]));
+        for &name in names {
+            assert!(!name.is_empty() && name.trim() == name);
+            assert!(super::is_camera_sender(&name.to_ascii_lowercase()), "{name}");
+        }
+        for name in ["Nikon Z6III", "Canon EOS R5 Mark II", "Sony ILCE-7M4",
+            "Sony α7R V", "FUJIFILM X100VI", "Lumix S5 II", "Leica Q3",
+            "OM SYSTEM OM-1 Mark II", "Hasselblad X2D 100C", "RICOH GR IV HDF"] {
+            assert!(super::is_camera_sender(name), "{name}");
+        }
+        for name in ["", "Z8", "A7", "X100", "Nikon", "Nikon Z", "Ricoh GR IV Studio",
+            "My Canon EOS R5", "Canon EOS R5 ", "Apple iPhone 13", "Sony Xperia 1 IV",
+            "Samsung Galaxy S23 Ultra", "Google Pixel 8 Pro", "LAPTOP-NEKODROP"] {
+            assert!(!super::is_camera_sender(name), "{name}");
+        }
+    }
+
+    #[test]
     fn camera_asks_override_compatibility_model_only_for_display() {
         for (protocol, name, model, expected) in [
             ("airdrop", "Nikon ZR", "MacBookPro18,1", "camera"),
@@ -2078,18 +2105,19 @@ mod transfer_parity {
             ("airdrop", "GR IV", "", "camera"),
             ("airdrop", "RICOH GR IV Pro", "MacBookPro18,1", "laptop"),
             ("airdrop", "Ricoh GR IIIx Studio", "iPhone16,1", "phone"),
-            ("airdrop", "RICOH GR II", "iPhone16,1", "phone"),
+            ("airdrop", "RICOH GR II", "iPhone16,1", "camera"),
             ("airdrop", "Studio", "RICOH GR III", "phone"),
             ("localsend", "RICOH GR III", "Windows", "desktop"),
             ("airdrop", "Nikon ZR Pro", "MacBookPro18,1", "laptop"),
-            ("airdrop", "Nikon Z f", "MacBookPro18,1", "laptop"),
+            ("airdrop", "Nikon Z f", "MacBookPro18,1", "camera"),
             ("airdrop", "Nikon Zoe Phone", "iPhone16,1", "phone"),
             ("airdrop", "Nikon Zoe's iPhone", "iPhone16,1", "phone"),
             ("airdrop", "Nikon Z70", "MacBookPro18,1", "laptop"),
             ("airdrop", "Studio", "Nikon ZR", "phone"),
-            ("airdrop", "Canon EOS R5", "MacBookPro18,1", "laptop"),
-            ("airdrop", "Nikon D850", "MacBookPro18,1", "laptop"),
+            ("airdrop", "Canon EOS R5", "MacBookPro18,1", "camera"),
+            ("airdrop", "Nikon D850", "MacBookPro18,1", "camera"),
             ("localsend", "Nikon ZR", "Windows", "desktop"),
+            ("localsend", "Canon EOS R5", "Windows", "desktop"),
         ] {
             let mut tr = Transfers::default();
             let mut peer = PeerDevice::new("fixture", name, protocol);
