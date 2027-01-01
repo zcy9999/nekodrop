@@ -203,7 +203,7 @@ jobs:
             powershell.exe -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File ./scripts/test-windows-accessibility.ps1 -Exe ./rust/target/release/nekodrop-gpui.exe -Mode $mode
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
-      - name: Render the GPUI font picker in light and dark mode
+      - name: Render the GPUI font picker and Arabic RTL views
         shell: pwsh
         run: |
           foreach ($mode in 'fonts','fonts-dark','arabic-home','arabic-settings','arabic-wifi') {

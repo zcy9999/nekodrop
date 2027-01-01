@@ -54,11 +54,14 @@ fn from_start(view: Div, x: f32) -> Div {
 fn logical_x(physical: f32, width: f32) -> f32 {
     if rtl() { width - physical } else { physical }
 }
-// DirectWrite uses an LTR paragraph by default. Isolate each mixed Arabic
+fn has_arabic(text: &str) -> bool {
+    text.chars().any(|c| matches!(c, '\u{0600}'..='\u{06ff}'))
+}
+// DirectWrite uses an LTR paragraph by default. Embed each mixed Arabic
 // line only at paint time; filenames, clipboard values and IDs stay unchanged.
 fn display_line(text: SharedString) -> SharedString {
-    if rtl() && text.chars().any(|c| matches!(c, '\u{0600}'..='\u{06ff}')) {
-        text.split('\n').map(|line| format!("\u{2067}{line}\u{2069}"))
+    if rtl() && has_arabic(&text) {
+        text.split('\n').map(|line| format!("\u{202b}{line}\u{202c}"))
             .collect::<Vec<_>>().join("\n").into()
     } else {
         text

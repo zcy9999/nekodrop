@@ -631,7 +631,7 @@ pub(super) fn pointer(x: f32, base: f32, below: bool, side: bool) -> Div {
         canvas(
             |_, _, _| (),
             move |b, _, win, _| {
-                let sign = if below { 1. } else { -1. };
+                let sign = if below != (side && rtl()) { 1. } else { -1. };
                 for fill in [true, false] {
                     let mut path = if fill {
                         PathBuilder::fill()
@@ -923,6 +923,8 @@ impl Ui {
                     "低地址内存碎片过多，无法分配 DMA 缓冲区。请重启 Windows 后重试。".to_owned(),
                 ("DMA memory is fragmented. Restart Windows and try again.", "zh-Hant") =>
                     "低位址記憶體碎片過多，無法分配 DMA 緩衝區。請重新啟動 Windows 後再試。".to_owned(),
+                ("DMA memory is fragmented. Restart Windows and try again.", "ar") =>
+                    "ذاكرة DMA مجزأة. أعد تشغيل Windows وحاول مرة أخرى.".to_owned(),
                 ("DMA memory is fragmented. Restart Windows and try again.", "th") =>
                     "หน่วยความจำ DMA กระจัดกระจาย ให้รีสตาร์ต Windows แล้วลองอีกครั้ง".to_owned(),
                 _ => detail,

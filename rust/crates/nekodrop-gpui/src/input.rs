@@ -30,11 +30,13 @@ impl Edit {
             marked: None,
         }
     }
-    // Use the first strong letter for single-line editing. A Latin filename,
+    // Use the first strong letter on the edited line. A Latin filename,
     // numeric address or masked password still advances left to right.
     fn rtl_line(&self) -> bool {
-        rtl() && !self.secret && self.multiline.is_none() &&
-            self.text.chars().find(|c| c.is_alphabetic())
+        if !rtl() || self.secret { return false; }
+        let start = self.bytes(self.selection.clone()).start;
+        let line = self.text[..start].rfind('\n').map_or(0, |i| i + 1);
+        self.text[line..].split('\n').next().unwrap_or("").chars().find(|c| c.is_alphabetic())
                 .is_some_and(|c| matches!(c, '\u{0600}'..='\u{06ff}'))
     }
     fn bytes(&self, range: Range<usize>) -> Range<usize> {
@@ -333,7 +335,21 @@ impl Edit {
         rows
     }
 
-    fn row_hit(&self, row: &Range<usize>, x: f32, cx: &App) -> usize {
+    fn row_hit(&self, row: &Range<usize>, x: f32, win: &Window, cx: &App) -> usize {
+        let text = &self.text[row.clone()];
+        if rtl() && has_arabic(text) {
+            let (width, glyphs) = arabic_glyphs(win, text);
+            let x = x - (456. - width);
+            let mut best = f32::INFINITY;
+            let mut pos = 0;
+            for byte in text.char_indices().map(|(i, _)| i).chain([text.len()]) {
+                if let Some(&(edge, _)) = selection_marks(text, byte..byte, width, &glyphs).first() {
+                    let distance = (x - edge).abs();
+                    if distance < best { best = distance; pos = byte; }
+                }
+            }
+            return self.text[..row.start + pos].encode_utf16().count();
+        }
         let mut pos = row.start;
         let mut width = 0.;
         for ch in self.text[row.clone()].chars() {
@@ -345,6 +361,57 @@ impl Edit {
         }
         self.text[..pos].encode_utf16().count()
     }
+}
+
+// DirectWrite returns visual positions but indexes the original UTF-8 text.
+// A selection can cover disjoint rectangles in a mixed-direction line.
+fn selection_marks(text: &str, range: Range<usize>, width: f32, glyphs: &[(usize, f32)]) -> Vec<(f32, f32)> {
+    let mut marks = Vec::new();
+    let mut closest: Option<(usize, f32)> = None;
+    for (i, &(byte, x)) in glyphs.iter().enumerate() {
+        let next = glyphs.get(i + 1).map_or(width, |g| g.1);
+        if !range.is_empty() {
+            if range.contains(&byte) && next > x { marks.push((x, next - x)); }
+        } else if byte <= range.start && closest.is_none_or(|(best, _)| byte > best) {
+            let arabic = text.get(byte..).and_then(|s| s.chars().next())
+                .is_some_and(|c| matches!(c, '\u{0600}'..='\u{06ff}') && !c.is_numeric());
+            let edge = if arabic == (byte == range.start) { next } else { x };
+            closest = Some((byte, edge));
+        }
+    }
+    if let Some((_, x)) = closest { marks.push((x.min((width - 1.).max(0.)), 1.)); }
+    marks
+}
+
+fn arabic_glyphs(win: &Window, text: &str) -> (f32, Vec<(usize, f32)>) {
+    let shaped = display_line(text.to_owned().into());
+    let mut style = win.text_style();
+    style.font_family = ui_face().into();
+    let run = style.to_run(shaped.len());
+    let line = win.text_system().shape_line(shaped, px(13. * parts::text_scale()), &[run], None);
+    // Ignore the enclosing RLE and PDF (which are not part of the edit buffer).
+    let prefix = '\u{202b}'.len_utf8();
+    let glyphs: Vec<_> = line.runs.iter().flat_map(|run| run.glyphs.iter())
+        .filter_map(|g| {
+            let byte = g.index.checked_sub(prefix)?;
+            (byte < text.len()).then_some((byte, f32::from(g.position.x)))
+        }).collect();
+    (line.width.into(), glyphs)
+}
+
+// Never shape the two sides of the caret separately: doing so breaks
+// contextual forms and ligatures. Paint the marks behind one intact label.
+fn arabic_entry(win: &Window, text: &str, selection: Range<usize>, active: bool) -> Div {
+    let full = label(text.to_owned(), 13., INK).flex_none();
+    if !active { return full; }
+    let (width, glyphs) = arabic_glyphs(win, text);
+    let color = if selection.is_empty() { INK } else { TINT };
+    let mut layer = div().relative().flex_none();
+    for (x, width) in selection_marks(text, selection, width, &glyphs) {
+        // These are physical glyph coordinates, not logical layout offsets.
+        layer = layer.child(div().absolute().left(px(x)).top(px(0.)).w(px(width)).h_full().bg(rgb(color)));
+    }
+    layer.child(full)
 }
 
 impl Render for Edit {
@@ -402,7 +469,7 @@ impl Render for Edit {
                     if let (Some((origin,_)), Some(lines)) = (s.multiline, &hit) {
                         let y = f32::from(e.position.y-origin.y)-7.;
                         let i = (first+(y.max(0.)/18.) as usize).min(lines.len()-1);
-                        let byte_offset = s.row_hit(&lines[i], f32::from(e.position.x-origin.x)-12.,cx);
+                        let byte_offset = s.row_hit(&lines[i], f32::from(e.position.x-origin.x)-12.,w,cx);
                         s.selection = byte_offset..byte_offset;
                     } else if !active {
                         s.selection = 0..s.text.encode_utf16().count()
@@ -429,8 +496,16 @@ impl Render for Edit {
                         let lines = edit.wrapped_rows(cx,edit.multiline.unwrap().1);
                         let i = lines.iter().rposition(|line|line.start<=selected.end).unwrap_or(0);
                         let j = if key=="up" { i.saturating_sub(1) } else { (i+1).min(lines.len()-1) };
-                        let x = pages::measure_text(cx,&edit.text[lines[i].start..selected.end],13.,FontWeight::NORMAL);
-                        let p = edit.row_hit(&lines[j],x,cx);
+                        let current = &edit.text[lines[i].clone()];
+                        let x = if rtl() && has_arabic(current) {
+                            let (width, glyphs) = arabic_glyphs(_win, current);
+                            let byte = selected.end - lines[i].start;
+                            456. - width + selection_marks(current, byte..byte, width, &glyphs)
+                                .first().map_or(0., |mark| mark.0)
+                        } else {
+                            pages::measure_text(cx,&edit.text[lines[i].start..selected.end],13.,FontWeight::NORMAL)
+                        };
+                        let p = edit.row_hit(&lines[j],x,_win,cx);
                         edit.selection = p..p;
                     }
                     (true, "a") => edit.selection = 0..end,
@@ -487,6 +562,12 @@ impl Render for Edit {
                 let a = left.clamp(line.start,line.end);
                 let b = right.clamp(line.start,line.end);
                 let mut row = at(0.,7.+18.*(i-first) as f32,456.,18.).flex().items_center();
+                let content = &display[line.clone()];
+                if rtl() && has_arabic(content) {
+                    row = row.justify_end().child(arabic_entry(win, content, a-line.start..b-line.start, active && (a < b || (left == right && i == caret))));
+                    block = block.child(row);
+                    continue;
+                }
                 if line.start<a {row = row.child(label(display[line.start..a].to_owned(),13.,INK));}
                 if a<b {row=row.child(label(display[a..b].to_owned(),13.,INK).when(active,|d|d.bg(rgb(TINT))));}
                 if active && left==right && i==caret {row=row.child(div().w(px(1.)).h(px(16.)).bg(rgb(INK)));}
@@ -495,6 +576,8 @@ impl Render for Edit {
                 block=block.child(row);
             }
             base.child(block)
+        } else if rtl() && has_arabic(display.as_str()) {
+            base.child(arabic_entry(win, &display, left..right, active))
         } else {
             base.when(display.is_empty() && self.hint.is_some() && !active, |d|d.child(label(self.hint.unwrap_or(""),13.,SUB)))
             .when(self.search_header && active && display.is_empty(), |d| {
@@ -604,6 +687,19 @@ mod editing_tests {
     use super::Edit;
 
     #[test]
+    fn arabic_caret_follows_visual_clusters_not_byte_order() {
+        let text = "كتب";
+        let glyphs = [(4, 0.), (2, 8.), (0, 15.)];
+        let marks = |range| super::selection_marks(text, range, 23., &glyphs);
+        assert_eq!(marks(0..0), [(22., 1.)]);
+        assert_eq!(marks(2..2), [(15., 1.)]);
+        assert_eq!(marks(6..6), [(0., 1.)]);
+        assert_eq!(marks(2..4), [(8., 7.)]);
+        assert_eq!(super::selection_marks("ب12ت", 0..3, 32.,
+            &[(4, 0.), (2, 8.), (3, 16.), (0, 24.)]), [(8., 8.), (24., 8.)]);
+    }
+
+    #[test]
     fn cut_unicode_selection_preserves_unselected_text_and_clipboard_privacy() {
         let mut edit = Edit::default();
         edit.reset("前🐱后".into());
@@ -633,6 +729,7 @@ mod editing_tests {
 #[cfg(test)]
 mod feedback_text_tests {
     use super::Edit;
+
     use gpui::{point, px};
     #[test]
     fn only_multiline_preserves_breaks_and_counts_unicode_characters() {

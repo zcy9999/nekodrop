@@ -319,7 +319,8 @@ impl Nav {
                 self.pages = Some(Pages {
                     home,
                     full,
-                    right: rect.left != now.left && rect.right == now.right,
+                    // A physical right-edge anchor is the logical start in Arabic.
+                    right: (rect.left != now.left && rect.right == now.right) != rtl(),
                 });
                 if !wide {
                     self.leaving = self.wireless.clone().or_else(|| self.editor.clone());

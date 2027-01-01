@@ -341,7 +341,7 @@ impl Ui {
         let (top_inset, bottom_inset) = self.nav_vertical_insets(cx);
         let top = top_inset + 44.;
         let viewport=(f32::from(w.viewport_size().height) - top_inset - bottom_inset - 52.).max(1.);
-        let root=d.child(at(16.,top - 32.,forms::WIDTH-32.,32.).flex().items_center()
+        let root=d.child(at(16.,top - 32.,forms::WIDTH-32.,32.).flex().when(rtl(), |d| d.flex_row_reverse()).items_center()
             .child(strong(label("Wi-Fi",20.,INK))));
         let pan = cx.listener(|ui, e: &ScrollEvent, w, cx| {
             #[cfg(windows)]
@@ -802,6 +802,7 @@ fn localize_wifi_error(raw: &str) -> String {
                     .role(Role::Group)
                     .aria_label(format!("{summary} · {dbm} dBm"))
                     .flex()
+                    .when(rtl(), |d| d.flex_row_reverse())
                     .items_center()
                     .gap(px(5.))
                     .child(
@@ -826,7 +827,11 @@ fn localize_wifi_error(raw: &str) -> String {
                 37.,
                 37.,
                 255.,
-                format!("{} · {dbm} dBm", security(sec)),
+                if rtl() {
+                    format!("{}\u{200f} · \u{202a}{dbm} dBm\u{202c}", security(sec))
+                } else {
+                    format!("{} · {dbm} dBm", security(sec))
+                },
                 11.,
                 SUB,
             ));
