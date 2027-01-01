@@ -1393,7 +1393,15 @@ impl Transfers {
                 .iter_mut()
                 .find(|p| p.id == key && !p.busy && !p.for_ask && !p.unsupported && !self.stale.contains_key(&key))
             else {
-                errors.push(key);
+                // The radar snapshot may outlive a sendable peer. Do not
+                // expose the routing key or retry against a replacement.
+                let reason = match self.peers.iter().find(|p| p.id == key) {
+                    _ if self.stale.contains_key(&key) => "link.changed",
+                    Some(p) if p.busy => "link.busy",
+                    Some(p) if p.unsupported || p.for_ask => "link.blocked",
+                    _ => "link.changed",
+                };
+                errors.push(L::t(reason));
                 continue;
             };
             let id = Uuid::new_v4().to_string();
@@ -1695,6 +1703,33 @@ mod transfer_parity {
             phase(tr, "ask");
             air(core, tr, json!({"event":"send","id":"tx","state":"sending","done":0}));
             assert!(!tr.has_air_offer() && tr.radio_activity().0);
+        });
+    }
+
+    #[test]
+    fn unavailable_send_targets_do_not_leak_routing_keys_or_start_transfers() {
+        with_airdrop(|core, tr| {
+            let key = "airdrop:sample-peer";
+            let rejected = |tr: &mut Transfers, reason: &str| {
+                let error = tr.send(core, vec!["a.txt".into()], vec![key.into()]).unwrap_err();
+                assert_eq!(error, L::t(reason));
+                assert!(!error.contains(key));
+                assert!(tr.outgoing.is_empty());
+                assert!(core.history().is_empty());
+            };
+            rejected(tr, "link.changed");
+            tr.peers.push(PeerDevice::new(key, "Phone", "airdrop"));
+            tr.stale.insert(key.into(), Instant::now());
+            rejected(tr, "link.changed");
+            tr.stale.clear();
+            tr.peers[0].busy = true;
+            rejected(tr, "link.busy");
+            tr.peers[0].busy = false;
+            tr.peers[0].for_ask = true;
+            rejected(tr, "link.blocked");
+            tr.peers[0].for_ask = false;
+            tr.peers[0].unsupported = true;
+            rejected(tr, "link.blocked");
         });
     }
 
