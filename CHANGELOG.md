@@ -6,6 +6,18 @@
 
 ---
 
+## v3.9.5 (Preview / 预览版)
+
+### 中文
+
+- **Apple ID Plus**：针对部分用户在出现验证码前收到 `-20970` 的问题，设备注册和登录现在使用同一个按设备身份生成的稳定标识，不再共用固定值。此改动仅影响 Plus，无需清除现有登录数据。已登录用户不必退出。若仍报错，请在 [#900](https://github.com/zheznanohana/nekodrop/issues/900) 反馈版本、错误码和是否出现验证码，请勿附上账号或验证码。
+
+### English
+
+- **Apple ID Plus**: To address some `-20970` failures before the verification prompt, registration and sign-in now use the same stable identifier per installation instead of a shared placeholder. This affects Plus only. No need to sign out or reset an existing session. If the error persists, report the version, error code and whether you saw a verification prompt in [#900](https://github.com/zheznanohana/nekodrop/issues/900). Do not share account details or codes.
+
+---
+
 ## v3.9.4 (Stable / 稳定版)
 
 ### 中文
