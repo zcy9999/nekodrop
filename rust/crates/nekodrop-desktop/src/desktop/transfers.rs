@@ -620,12 +620,17 @@ impl Transfers {
                     "receiving":info.receiving,"receiveProgressKnown":info.total>0,"totalBytes":info.total}))
             });
             let model=p.model.to_lowercase();
-            // Display only. These cameras advertise a MacBook compatibility model;
-            // match their exact sender names so ordinary devices are not misread as cameras.
+            // Display only: an AirDrop camera can report a MacBook compatibility model.
+            // GRKit falls back to "RICOH GR" when it cannot read the camera name.
             let sender = p.ask.as_ref().map(|a| a.sender.as_str())
                 .filter(|name| !name.is_empty()).unwrap_or(&p.name);
-            let camera = p.protocol == "airdrop"
-                && matches!(sender, "Nikon ZR" | "Nikon Zf" | "Nikon Z8" | "Nikon Z9");
+            let camera = p.protocol == "airdrop" && matches!(sender,
+                "Nikon ZR" | "Nikon Zf" | "Nikon Z8" | "Nikon Z9"
+                | "RICOH GR"
+                | "RICOH GR III" | "Ricoh GR III" | "GR III"
+                | "RICOH GR IIIx" | "Ricoh GR IIIx" | "GR IIIx"
+                | "RICOH GR IV" | "Ricoh GR IV" | "GR IV"
+            );
             let kind=if camera {"camera"} else if model.contains("pad")||model.contains("tablet"){"tablet"}else if model.contains("book")||model.contains("laptop"){"laptop"}
                 else if model.contains("desktop")||model.contains("windows")||model.contains("imac"){"desktop"}else{"phone"};
             let mut status=match p.state.as_str(){
@@ -2061,6 +2066,21 @@ mod transfer_parity {
             ("airdrop", "Nikon Zf", "MacBookPro18,1", "camera"),
             ("airdrop", "Nikon Z8", "MacBookPro18,1", "camera"),
             ("airdrop", "Nikon Z9", "MacBookPro18,1", "camera"),
+            ("airdrop", "RICOH GR", "MacBookPro18,1", "camera"),
+            ("airdrop", "RICOH GR III", "RICOH GR III", "camera"),
+            ("airdrop", "RICOH GR IIIx", "", "camera"),
+            ("airdrop", "RICOH GR IV", "iPhone16,1", "camera"),
+            ("airdrop", "Ricoh GR III", "", "camera"),
+            ("airdrop", "Ricoh GR IIIx", "", "camera"),
+            ("airdrop", "Ricoh GR IV", "", "camera"),
+            ("airdrop", "GR III", "", "camera"),
+            ("airdrop", "GR IIIx", "", "camera"),
+            ("airdrop", "GR IV", "", "camera"),
+            ("airdrop", "RICOH GR IV Pro", "MacBookPro18,1", "laptop"),
+            ("airdrop", "Ricoh GR IIIx Studio", "iPhone16,1", "phone"),
+            ("airdrop", "RICOH GR II", "iPhone16,1", "phone"),
+            ("airdrop", "Studio", "RICOH GR III", "phone"),
+            ("localsend", "RICOH GR III", "Windows", "desktop"),
             ("airdrop", "Nikon ZR Pro", "MacBookPro18,1", "laptop"),
             ("airdrop", "Nikon Z f", "MacBookPro18,1", "laptop"),
             ("airdrop", "Nikon Zoe Phone", "iPhone16,1", "phone"),
@@ -2077,15 +2097,17 @@ mod transfer_parity {
             tr.peers.push(peer);
             assert_eq!(tr.devices(&Settings::default())[0]["deviceKind"], expected);
         }
-        with_airdrop(|core, tr| {
-            air(core, tr, json!({"event":"asked","id":"rx","sender":"Nikon ZR",
-                "model":"MacBookPro18,1","waits":true}));
-            let rows = tr.devices(&Settings::default());
-            assert_eq!(rows[0]["deviceKind"], "camera");
-            assert_eq!(rows[0]["ask"]["model"], "MacBookPro18,1");
-            assert_eq!(rows[0]["protocol"], "airdrop");
-            assert_eq!(rows[0]["forAsk"], true);
-        });
+        for sender in ["Nikon ZR", "RICOH GR", "RICOH GR III", "Ricoh GR IIIx", "GR IV"] {
+            with_airdrop(|core, tr| {
+                air(core, tr, json!({"event":"asked","id":"rx","sender":sender,
+                    "model":"MacBookPro18,1","waits":true}));
+                let rows = tr.devices(&Settings::default());
+                assert_eq!(rows[0]["deviceKind"], "camera", "{sender}");
+                assert_eq!(rows[0]["ask"]["model"], "MacBookPro18,1");
+                assert_eq!(rows[0]["protocol"], "airdrop");
+                assert_eq!(rows[0]["forAsk"], true);
+            });
+        }
     }
 
     #[test]
