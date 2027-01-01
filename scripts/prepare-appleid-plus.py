@@ -176,14 +176,22 @@ def prepare(source, destination):
     # the same CPD snapshot, never generate a second OTP or forward arbitrary keys.
     text = replace_once(text,
         "async fn call(request: Dictionary) -> Result<Dictionary, Fault> {",
-        "async fn call(request: Dictionary) -> Result<Dictionary, Fault> {\n    let cpd_headers = gsa_anisette_headers(&request)?;")
+        "async fn call(mut request: Dictionary) -> Result<Dictionary, Fault> {\n    let cpd_headers = gsa_request_headers(&mut request)?;")
     text = replace_once(text, ".post(SERVICE)\n", ".post(SERVICE)\n        .headers(cpd_headers.clone())\n")
     text += '''
-// Apple ID Plus: mirror the current CPD snapshot into bounded HTTP headers.
-fn gsa_anisette_headers(request: &Dictionary) -> Result<reqwest::header::HeaderMap, Fault> {
-    let cpd = request.get("cpd").and_then(Value::as_dictionary)
-        .ok_or_else(|| Fault::Other("missing GSA client data".into()))?;
+// Identify the calling plugin, not the token target or another client.
+// Set the same values before plist serialization and on the HTTP request.
+fn gsa_request_headers(request: &mut Dictionary) -> Result<reqwest::header::HeaderMap, Fault> {
+    const BUNDLE: &str = "org.nekodrop.appleidplus";
+    const APP: &str = "Apple ID Plus";
+    let Some(Value::Dictionary(cpd)) = request.get_mut("cpd") else {
+        return Err(Fault::Other("missing GSA client data".into()));
+    };
+    cpd.insert("cbid".into(), BUNDLE.into());
+    cpd.insert("capp".into(), APP.into());
     let mut headers = reqwest::header::HeaderMap::new();
+    headers.insert("x-apple-i-client-bundle-id", reqwest::header::HeaderValue::from_static(BUNDLE));
+    headers.insert("x-apple-client-app-name", reqwest::header::HeaderValue::from_static(APP));
     for name in ["X-Apple-I-MD", "X-Apple-I-MD-M", "X-Apple-I-MD-RINFO",
         "X-Apple-I-MD-LU", "X-Apple-I-Client-Time", "X-Apple-I-TimeZone",
         "X-Apple-Locale", "X-Mme-Device-Id", "X-Apple-I-SRL-NO"] {
@@ -203,7 +211,7 @@ fn gsa_anisette_headers(request: &Dictionary) -> Result<reqwest::header::HeaderM
 mod plus_headers_tests {
     use super::*;
     #[test]
-    fn copies_only_anisette_without_changing_snapshot() {
+    fn caller_matches_plist_and_only_allowed_anisette_values_are_copied() {
         let mut cpd = Dictionary::new();
         cpd.insert("X-Apple-I-MD".into(), "synthetic-otp".into());
         cpd.insert("X-Mme-Device-Id".into(), "synthetic-device".into());
@@ -212,8 +220,16 @@ mod plus_headers_tests {
         cpd.insert("Authorization".into(), "not-a-header".into());
         let mut request = Dictionary::new();
         request.insert("cpd".into(), Value::Dictionary(cpd));
-        let headers = gsa_anisette_headers(&request).unwrap();
-        assert_eq!(headers.len(), 3);
+        let headers = gsa_request_headers(&mut request).unwrap();
+        assert_eq!(headers.len(), 5);
+        let cpd = request.get("cpd").unwrap().as_dictionary().unwrap();
+        for (key, header, expected) in [
+            ("cbid", "X-Apple-I-Client-Bundle-Id", "org.nekodrop.appleidplus"),
+            ("capp", "X-Apple-Client-App-Name", "Apple ID Plus"),
+        ] {
+            assert_eq!(cpd.get(key).and_then(Value::as_string), Some(expected));
+            assert_eq!(headers[header], expected);
+        }
         assert_eq!(headers["X-Apple-I-SRL-NO"], "SYNTHETIC1");
         assert_eq!(headers["X-Apple-I-MD"], "synthetic-otp");
         assert_eq!(headers["X-Mme-Device-Id"], "synthetic-device");
@@ -225,9 +241,9 @@ mod plus_headers_tests {
             cpd.insert("X-Apple-I-MD".into(), value.into());
             let mut request = Dictionary::new();
             request.insert("cpd".into(), Value::Dictionary(cpd));
-            assert!(gsa_anisette_headers(&request).is_err());
+            assert!(gsa_request_headers(&mut request).is_err());
         }
-        assert!(gsa_anisette_headers(&Dictionary::new()).is_err());
+        assert!(gsa_request_headers(&mut Dictionary::new()).is_err());
     }
 }
 '''
