@@ -242,7 +242,8 @@ impl Render for Confirm {
                             .text_size(px(13.))
                             .line_height(px(18.))
                             .text_color(rgb(INK))
-                            .child(self.text.clone()),
+                            .when(rtl(), |d| d.text_right())
+                            .child(display_line(self.text.clone().into())),
                     ),
             )
             .child(at(0., h - FOOTER + 1., WIDTH, FOOTER - 1.).bg(rgb(PANEL)))

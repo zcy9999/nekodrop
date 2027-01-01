@@ -63,7 +63,7 @@ fn char_w(c: char, size: f32) -> f32 {
 }
 // Greedy wrap so longer translated sentences are not cut off by txt()'s ellipsis.
 fn wrap(cx: &App, text: &str, width: f32, size: f32) -> Vec<String> {
-    if thai::has_thai(text) {
+    if thai::needs_wrap(text) {
         return thai::wrap(cx, text.to_owned(), width, size).split('\n').map(str::to_owned).collect();
     }
     let mut out: Vec<String> = Vec::new();

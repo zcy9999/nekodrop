@@ -2,13 +2,18 @@
 //! GPUI 0.2.2 treats every Thai code point as a place to break a line, so a
 //! line can end inside a word and the next can start with a vowel or tone mark.
 //! Thai text is broken here instead, at the word boundaries of the ICU that
-//! ships with Windows, before GPUI lays it out. Other text is left alone.
+//! ships with Windows, before GPUI lays it out. Arabic needs the same
+//! logical line breaking before DirectWrite reorders each line visually.
 use super::*;
 use unicode_segmentation::UnicodeSegmentation;
 use windows_sys::Win32::Globalization::{ubrk_close, ubrk_next, ubrk_open, UBRK_LINE, U_ZERO_ERROR};
 
 pub fn has_thai(text: &str) -> bool {
     text.chars().any(|c| matches!(c, '\u{0E00}'..='\u{0E7F}'))
+}
+
+pub fn needs_wrap(text: &str) -> bool {
+    has_thai(text) || (rtl() && has_arabic(text))
 }
 
 /// Vowels and tone marks drawn above or below a consonant: they add no width.
@@ -19,11 +24,12 @@ fn is_mark(c: char) -> bool {
 
 /// Byte offsets at which a line may end, in order. Empty if ICU fails.
 fn break_points(text: &str) -> Vec<usize> {
+    let locale = if has_arabic(text) && !has_thai(text) { b"ar\0" } else { b"th\0" };
     let wide: Vec<u16> = text.encode_utf16().collect();
     let mut status = U_ZERO_ERROR;
     // SAFETY: `wide` outlives the iterator, which is closed before returning.
     let ends = unsafe {
-        let iter = ubrk_open(UBRK_LINE, b"th\0".as_ptr(), wide.as_ptr(), wide.len() as i32, &mut status);
+        let iter = ubrk_open(UBRK_LINE, locale.as_ptr(), wide.as_ptr(), wide.len() as i32, &mut status);
         if iter.is_null() { return Vec::new(); }
         // Positive ICU statuses are errors; negative values are warnings.
         if status > U_ZERO_ERROR {
@@ -104,7 +110,7 @@ fn reflow_with(
 /// `text` broken for a box `width` wide, set in the interface font at `size`.
 /// Measures as `module_fields::wrapped_height` does, so the two agree.
 pub fn wrap(cx: &App, text: String, width: f32, size: f32) -> String {
-    if !has_thai(&text) {
+    if !needs_wrap(&text) {
         return text;
     }
     let mut wrapper = cx.text_system().line_wrapper(font(ui_face()), px(size));
@@ -147,6 +153,14 @@ mod tests {
         let text = "กิ้ข👩‍💻ค\n\nง";
         let out = reflow_with(text, |s| s.graphemes(true).count() <= 2, |_| vec![]);
         assert_eq!(out, "กิ้ข\n👩‍💻ค\n\nง");
+    }
+
+    #[test]
+    fn arabic_paragraph_breaks_before_visual_reordering() {
+        let text = "يعمل nekodrop بصلاحيات المسؤول";
+        let lines = reflow(text, |line| line.chars().count() <= 14);
+        assert!(lines.starts_with("يعمل nekodrop\n"));
+        assert_eq!(lines.replace('\n', " "), text);
     }
 
     #[test]
