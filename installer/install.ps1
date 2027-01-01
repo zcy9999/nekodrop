@@ -423,6 +423,20 @@ function Test-NekoDropFirewallProgram([string]$program, [string]$installDir) {
   return $false
 }
 
+# NetSecurity reports a missing group as a query miss on a clean install.
+# Other lookup errors must not be mistaken for an empty set of rules.
+function Get-NekoDropFirewallGroup([string]$group, [scriptblock]$query = {
+  param($name)
+  Get-NetFirewallRule -Group $name -ErrorAction Stop
+}) {
+  try {
+    & $query $group
+  } catch {
+    if ($_.CategoryInfo.Category -ne 'ObjectNotFound' -or
+        $_.FullyQualifiedErrorId -notlike 'CmdletizationQuery_NotFound*,Get-NetFirewallRule') { throw }
+  }
+}
+
 # A group query can return a rule that disappeared before removal (#923).
 # Only tolerate that exact provider error, and verify the postcondition.
 function Clear-NekoDropFirewallGroup([string]$group, $rules, [scriptblock]$remove, [scriptblock]$readBack) {
@@ -1431,6 +1445,15 @@ if ($SelfTest) {
   }
 
   # Offline only: exercise a disappearing rule without calling NetSecurity.
+  $noRules = @(Get-NekoDropFirewallGroup 'test' {
+    throw [System.Management.Automation.ErrorRecord]::new(
+      [InvalidOperationException]::new(), 'CmdletizationQuery_NotFound_Group,Get-NetFirewallRule',
+      [System.Management.Automation.ErrorCategory]::ObjectNotFound, 'test')
+  })
+  if ($noRules.Count) { $fail += 'unexpected firewall results for missing group' }
+  $lookupFailed = $false
+  try { Get-NekoDropFirewallGroup 'test' { throw 'provider unavailable' } } catch { $lookupFailed = $true }
+  if (-not $lookupFailed) { $fail += 'firewall lookup failure hidden' }
   $fwSamples = @(
     [pscustomobject]@{Group='test'; Name='gone'},
     [pscustomobject]@{Group='other'; Name='unrelated'},
@@ -2337,13 +2360,12 @@ if ($lanShareOnly) {
   }
 }
 Step 'firewall: AirDrop (link-local), OPPO Share, LocalSend, Quick Share, Huawei and Xiaomi Share (local subnet)' {
-  $previousRules = @(Get-NetFirewallRule -Group $FirewallGroup -ErrorAction SilentlyContinue)
+  $previousRules = @(Get-NekoDropFirewallGroup $FirewallGroup)
   Clear-NekoDropFirewallGroup $FirewallGroup $previousRules {
     param($rule)
-    Remove-NetFirewallRule -InputObject $rule -ErrorAction Stop
+    $rule | Remove-NetFirewallRule -ErrorAction Stop
   } {
-    # Query without a group filter: an empty group must not itself raise NotFound.
-    Get-NetFirewallRule -All -ErrorAction Stop
+    Get-NekoDropFirewallGroup $FirewallGroup
   }
   # Remove explicit Block rules for nekodrop's executables (commonly left behind
   # when a user clicks Cancel on a Windows Firewall prompt for python.exe; Block
