@@ -296,6 +296,11 @@ impl Engine {
     }
     /// Run until shutdown, then drop outstanding connections and their staging files.
     pub async fn serve(self: Arc<Self>, listener: TcpListener) {
+        self.run_server(Some(listener)).await;
+    }
+
+    // Discovery still runs when another app owns the TCP port (#934).
+    pub(crate) async fn run_server(self: Arc<Self>, listener: Option<TcpListener>) {
         let mut tick = tokio::time::interval(Duration::from_secs(1));
         let mut tasks = tokio::task::JoinSet::new();
         loop {
@@ -303,7 +308,12 @@ impl Engine {
                 _ = self.stop.cancelled() => break,
                 _ = tick.tick() => self.expire(),
                 Some(_) = tasks.join_next() => {},
-                result = listener.accept(), if tasks.len() < 128 => {
+                result = async {
+                    match &listener {
+                        Some(tcp) => tcp.accept().await,
+                        None => std::future::pending().await,
+                    }
+                }, if tasks.len() < 128 => {
                     if let Ok((tcp, addr)) = result {
                         let engine = self.clone();
                         tasks.spawn(async move {
