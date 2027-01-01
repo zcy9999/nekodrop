@@ -433,7 +433,7 @@ function Get-NekoDropFirewallGroup([string]$group, [scriptblock]$query = {
     & $query $group
   } catch {
     if ($_.CategoryInfo.Category -ne 'ObjectNotFound' -or
-        $_.FullyQualifiedErrorId -notlike 'CmdletizationQuery_NotFound*,Get-NetFirewallRule') { throw }
+        $_.FullyQualifiedErrorId -notlike 'CmdletizationQuery_NotFound*') { throw }
   }
 }
 
@@ -1445,12 +1445,14 @@ if ($SelfTest) {
   }
 
   # Offline only: exercise a disappearing rule without calling NetSecurity.
-  $noRules = @(Get-NekoDropFirewallGroup 'test' {
-    throw [System.Management.Automation.ErrorRecord]::new(
-      [InvalidOperationException]::new(), 'CmdletizationQuery_NotFound_Group,Get-NetFirewallRule',
-      [System.Management.Automation.ErrorCategory]::ObjectNotFound, 'test')
-  })
-  if ($noRules.Count) { $fail += 'unexpected firewall results for missing group' }
+  foreach ($queryId in 'CmdletizationQuery_NotFound_Group,Get-NetFirewallRule', 'CmdletizationQuery_NotFound_Group') {
+    $noRules = @(Get-NekoDropFirewallGroup 'test' {
+      throw [System.Management.Automation.ErrorRecord]::new(
+        [InvalidOperationException]::new(), $queryId,
+        [System.Management.Automation.ErrorCategory]::ObjectNotFound, 'test')
+    })
+    if ($noRules.Count) { $fail += "unexpected firewall results for missing group: $queryId" }
+  }
   $lookupFailed = $false
   try { Get-NekoDropFirewallGroup 'test' { throw 'provider unavailable' } } catch { $lookupFailed = $true }
   if (-not $lookupFailed) { $fail += 'firewall lookup failure hidden' }
